@@ -1,0 +1,7 @@
+# Your entries and backups stay on your Mac only. Never put them on GitHub.
+data/
+code-backups/
+.update-*/
+*.tmp
+.DS_Store
+__pycache__/

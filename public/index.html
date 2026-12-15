@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heartzig Band · Home</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#/home" aria-label="Heartzig Band home">
+        <img src="assets/logo-full.png" alt="Heartzig Band">
+      </a>
+      <nav id="nav" class="nav" aria-label="Sections"></nav>
+      <div class="sidebar-foot">
+        <span id="save-status" class="save-status">Loading…</span>
+        <div id="updater" class="updater" hidden></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <h1 id="page-title" class="page-title">Home</h1>
+        <div id="page-actions" class="page-actions"></div>
+      </header>
+      <div id="notice" class="notice" hidden></div>
+      <section id="view" class="view" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <!-- 1. The engine of the app -->
+  <script src="js/core.js"></script>
+  <!-- The Update button -->
+  <script src="js/updater.js"></script>
+  <!-- 2. The list of sections (edit this file to add a new section) -->
+  <script src="js/sections-list.js"></script>
+  <!-- 3. Start everything -->
+  <script>Heartzig.start();</script>
+</body>
+</html>
