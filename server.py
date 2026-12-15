@@ -105,16 +105,16 @@ def version_tuple(v):
     return tuple(parts)
 
 
-def download(url, limit):
+def download(url, limit, agent="heartzig-dashboard-updater"):
     """Fetch a URL. Uses Python first, then the Mac's own curl as a backup."""
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "heartzig-dashboard-updater"})
+        req = urllib.request.Request(url, headers={"User-Agent": agent})
         with urllib.request.urlopen(req, timeout=20) as res:
             body = res.read(limit + 1)
     except Exception:
         try:
             body = subprocess.run(
-                ["curl", "-fsSL", "--max-time", "60", "-A", "heartzig-dashboard-updater", url],
+                ["curl", "-fsSL", "--max-time", "60", "-A", agent, url],
                 check=True, capture_output=True,
             ).stdout
         except Exception:
@@ -124,13 +124,36 @@ def download(url, limit):
     return body
 
 
+def latest_commit(repo, branch):
+    """Ask github.com which commit is newest on the branch right now.
+
+    This page is never served from a saved copy, so a new version shows up
+    the moment it's on GitHub. Returns None if it can't tell.
+    """
+    url = "https://github.com/%s.git/info/refs?service=git-upload-pack" % repo
+    try:
+        text = download(url, 200000, agent="git/2.40 heartzig-dashboard-updater").decode("utf-8", "replace")
+    except RuntimeError:
+        return None
+    want = "refs/heads/" + branch
+    for line in text.split("\n"):
+        line = line.split("\x00")[0].strip()
+        if line.endswith(" " + want):
+            sha = line[:-len(want) - 1][-40:]
+            if len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
+                return sha
+    return None
+
+
 def check_for_update():
     src = update_source()
     current = local_version()
     if not src:
         return {"configured": False, "current": current.get("version")}
     repo, branch = src
-    url = "https://github.com/%s/raw/%s/version.json?t=%d" % (repo, branch, int(time.time()))
+    commit = latest_commit(repo, branch)
+    ref = commit or branch
+    url = "https://github.com/%s/raw/%s/version.json?t=%d" % (repo, ref, int(time.time()))
     try:
         latest = json.loads(download(url, 100000).decode("utf-8"))
         if not isinstance(latest, dict):
@@ -144,6 +167,7 @@ def check_for_update():
         "latest": latest.get("version"),
         "notes": latest.get("notes", ""),
         "available": newer,
+        "commit": commit,
     }
 
 
@@ -192,7 +216,10 @@ def apply_update():
     if not info.get("available"):
         return {"updated": False, "current": info.get("current")}
     repo, branch = update_source()
-    url = "https://github.com/%s/archive/refs/heads/%s.zip" % (repo, branch)
+    if info.get("commit"):
+        url = "https://github.com/%s/archive/%s.zip" % (repo, info["commit"])
+    else:
+        url = "https://github.com/%s/archive/refs/heads/%s.zip" % (repo, branch)
     blob = download(url, MAX_DOWNLOAD)
     try:
         zf = zipfile.ZipFile(io.BytesIO(blob))
@@ -282,6 +309,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 return self._send_json(200, check_for_update())
             except RuntimeError as e:
+                print("  Update check didn't work: " + str(e), flush=True)
                 return self._send_json(502, {"error": str(e)})
         return super().do_GET()
 
@@ -313,6 +341,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         try:
             result = apply_update()
         except RuntimeError as e:
+            print("  Update didn't work: " + str(e), flush=True)
             return self._send_json(502, {"error": str(e)})
         except OSError as e:
             return self._send_json(500, {"error": "The update couldn't be saved: " + str(e)})

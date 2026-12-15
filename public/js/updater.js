@@ -45,7 +45,7 @@ Heartzig.updater = (function () {
       state.available = !!info.available;
       draw(quiet || state.available ? '' : 'You\'re up to date.', 'ok');
     } catch (e) {
-      draw(quiet ? '' : (e.message || 'Couldn\'t reach GitHub. Try again later.'), 'error');
+      draw(quiet ? 'Couldn\'t check for updates just now.' : (e.message || 'Couldn\'t reach GitHub. Try again later.'), 'error');
     }
   }
 
