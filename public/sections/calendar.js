@@ -363,6 +363,70 @@
       };
     },
 
+    homeWidgets(ctx) {
+      const { esc, whenText, fmtDate, money } = ctx.util;
+      const now = ctx.util.today();
+      const items = sorted(list(ctx));
+      const gigs = items.filter(it => it.kind === 'booking' && it.date >= now);
+      const g = gigs[0];
+      const soonEnd = isoOf(new Date(Date.now() + 14 * 86400000));
+      const coming = items.filter(it => isLate(it) ||
+        (it.date >= now && it.date <= soonEnd && !(it.kind === 'reminder' && it.done)));
+      let gigHtml;
+      if (g) {
+        const d = ctx.util.parseDate(g.date);
+        const days = ctx.util.daysUntil(g.date);
+        gigHtml = `
+          <div class="gig">
+            <div class="gig-date"><span>${esc(d.toLocaleDateString('en-US', { month: 'short' }))}</span><strong>${d.getDate()}</strong><span>${esc(d.toLocaleDateString('en-US', { weekday: 'short' }))}</span></div>
+            <div class="gig-info">
+              <div class="gig-title">${esc(g.title)}</div>
+              <div class="gig-meta">
+                <span>${esc(days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days')}${g.time ? ' · ' + esc(timeText(g.time)) : ''}</span>
+                ${g.place ? `<span>${esc(g.place)}</span>` : ''}
+              </div>
+              <div class="gig-tags">
+                <span class="badge ${g.status === 'Confirmed' ? 'ok' : 'warn'}">${esc(g.status || 'Pencilled in')}</span>
+                ${g.cents ? `<span class="badge">${esc(money(g.cents))}</span>` : ''}
+              </div>
+            </div>
+          </div>
+          ${gigs.length > 1 ? `<p class="muted small-text w-foot">Then: ${gigs.slice(1, 3).map(x => esc(x.title) + ' (' + esc(fmtDate(x.date, { month: 'short', day: 'numeric' })) + ')').join(', ')}${gigs.length > 3 ? ' and ' + (gigs.length - 3) + ' more' : ''}</p>` : ''}`;
+      } else {
+        gigHtml = '<div class="w-empty"><p class="muted">No gigs booked yet.</p><a class="btn ghost small" href="#/calendar">Add a booking</a></div>';
+      }
+      return [
+        { id: 'next-gig', title: 'Next gig', icon: 'music', size: 2, order: 10, link: 'calendar', accent: true, html: gigHtml },
+        {
+          id: 'coming-up', title: 'Coming up', icon: 'calendar', size: 2, order: 40, link: 'calendar',
+          html: coming.length
+            ? '<ul class="w-list">' + coming.slice(0, 6).map(it => `
+                <li class="${isLate(it) ? 'late' : ''}">
+                  ${it.kind === 'reminder'
+                    ? `<label class="check"><input type="checkbox" data-section="calendar" data-home="toggle" data-id="${esc(it.id)}" aria-label="Mark done"><span class="box"></span></label>`
+                    : '<span class="cal-dot" title="Booking"></span>'}
+                  <span class="w-main"><span class="w-title">${esc(it.title)}</span><span class="muted small-text">${it.kind === 'booking' ? 'Booking' : 'Reminder'}${it.place ? ' · ' + esc(it.place) : ''}</span></span>
+                  <span class="${isLate(it) ? 'danger strong' : 'muted'} small-text">${isLate(it) ? 'Late · ' : ''}${esc(whenText(it.date))}${it.time ? ' · ' + esc(timeText(it.time)) : ''}</span>
+                </li>`).join('') + '</ul>'
+            : '<div class="w-empty"><p class="muted">Nothing in the next two weeks.</p><a class="btn ghost small" href="#/calendar">Open Calendar</a></div>',
+        },
+      ];
+    },
+
+    homeAction(action, id, ctx) {
+      if (action !== 'toggle') return;
+      const it = list(ctx).find(x => x.id === id);
+      if (it) it.done = !it.done;
+    },
+
+    activity(ctx) {
+      return list(ctx).filter(it => it.created).map(it => ({
+        at: it.created,
+        text: (it.kind === 'booking' ? 'Added booking “' : 'Added reminder “') + it.title + '”',
+        icon: it.kind === 'booking' ? 'music' : 'calendar',
+      }));
+    },
+
     homeCards(ctx) {
       const now = ctx.util.today();
       const items = sorted(list(ctx));

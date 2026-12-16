@@ -197,6 +197,47 @@
       };
     },
 
+    homeWidgets(ctx) {
+      const { esc, money, fmtDate } = ctx.util;
+      const totalIn = sum(ctx.data.contributions);
+      const totalOut = sum(ctx.data.expenses);
+      const left = totalIn - totalOut;
+      const usedPct = totalIn ? Math.min(100, Math.round(totalOut / totalIn * 100)) : 0;
+      const recent = newestFirst(
+        ctx.data.contributions.map(x => ({ name: x.person, cents: x.cents, date: x.date, created: x.created, sign: '+' }))
+          .concat(ctx.data.expenses.map(x => ({ name: x.item, cents: x.cents, date: x.date, created: x.created, sign: '−' })))
+      ).slice(0, 5);
+      return [
+        {
+          id: 'money-balance', title: 'In the pot', icon: 'money', size: 1, order: 20, link: 'money',
+          html: `
+            <div class="w-big ${left < 0 ? 'danger' : ''}">${esc(money(left))}</div>
+            <div class="bar w-bar"><span style="width:${usedPct}%"></span></div>
+            <div class="w-split">
+              <span><span class="muted small-text">In</span><strong class="pos">${esc(money(totalIn))}</strong></span>
+              <span><span class="muted small-text">Spent</span><strong class="neg">${esc(money(totalOut))}</strong></span>
+            </div>`,
+        },
+        {
+          id: 'money-recent', title: 'Money in and out', icon: 'money', size: 2, order: 70, link: 'money',
+          html: recent.length
+            ? '<ul class="w-list">' + recent.map(x => `
+                <li>
+                  <span class="w-sign ${x.sign === '+' ? 'in' : 'out'}">${x.sign}</span>
+                  <span class="w-main"><span class="w-title">${esc(x.name)}</span><span class="muted small-text">${esc(fmtDate(x.date, { month: 'short', day: 'numeric' }))}</span></span>
+                  <span class="strong ${x.sign === '+' ? 'pos' : 'neg'}">${x.sign}${esc(money(x.cents))}</span>
+                </li>`).join('') + '</ul>'
+            : '<div class="w-empty"><p class="muted">No money in or out yet.</p><a class="btn ghost small" href="#/money">Open Money</a></div>',
+        },
+      ];
+    },
+
+    activity(ctx) {
+      const { money } = ctx.util;
+      return ctx.data.contributions.filter(x => x.created).map(x => ({ at: x.created, text: (x.person || 'Someone') + ' chipped in ' + money(x.cents), icon: 'money', tone: 'pos' }))
+        .concat(ctx.data.expenses.filter(x => x.created).map(x => ({ at: x.created, text: 'Spent ' + money(x.cents) + ' on ' + (x.item || 'something'), icon: 'money' })));
+    },
+
     homeCards(ctx) {
       const { money } = ctx.util;
       const totalIn = sum(ctx.data.contributions);

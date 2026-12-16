@@ -61,7 +61,7 @@ heartzig-dashboard/
     js/sections-list.js  THE LIST of sections. One name per section.
     js/updater.js        The Update button.
     sections/            One file per section:
-      home.js            The dashboard you land on.
+      home.js            The widget dashboard you land on (sections add widgets with homeWidgets).
       tasks.js           Launch Plan (steps, dates, who's on it, timeline, paste a timeline).
       calendar.js        Calendar (bookings and reminders).
       money.js           Money Tracker (who chipped in, what was spent, what's left).
