@@ -205,7 +205,7 @@
         label: 'Left in the pot',
         value: money(totalIn - totalOut),
         detail: money(totalIn) + ' in · ' + money(totalOut) + ' spent',
-        tone: totalIn - totalOut < 0 ? 'danger' : 'gold',
+        tone: totalIn - totalOut < 0 ? 'danger' : 'accent',
       }];
     },
 

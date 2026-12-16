@@ -39,7 +39,7 @@ a yellow note appears at the top, and changes stay only in that browser.
 ## Getting updates
 
 At the bottom of the menu you'll see the app's version. When a newer version is ready,
-a gold **Update** button shows up there. Press it, say OK, and the app downloads the new
+an **Update** button shows up there. Press it, say OK, and the app downloads the new
 version from GitHub, restarts itself and reloads the page. Nothing else to download.
 
 - Your entries are never touched by an update, and they are never put on GitHub.
@@ -56,7 +56,7 @@ heartzig-dashboard/
   data/                  Your saved data and daily backups.
   public/                Everything you see in Safari:
     index.html           The page frame (menu on the left, page on the right).
-    css/style.css        Colors and fonts. Change --gold or --bg here to restyle everything.
+    css/style.css        Colors and fonts. Change --accent or --bg here to restyle everything.
     js/core.js           The engine. Loads sections, builds the menu, saves data.
     js/sections-list.js  THE LIST of sections. One name per section.
     js/updater.js        The Update button.

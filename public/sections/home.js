@@ -12,7 +12,7 @@
 Heartzig.addSection({
   id: 'home',
   title: 'Home',
-  pageTitle: 'Dashboard',
+  pageTitle: 'Home',
   icon: 'home',
 
   render(view, ctx) {
@@ -34,14 +34,7 @@ Heartzig.addSection({
     const panelSections = others.filter(s => typeof s.homePanel === 'function');
 
     view.innerHTML = `
-      <div class="hero card">
-        <img class="hero-mark" src="assets/logo-mark.png" alt="">
-        <div>
-          <p class="eyebrow">${esc(greeting)}</p>
-          <h2 class="hero-title">Heartzig Band HQ</h2>
-          <p class="muted">Live music for corporate events, office parties, kumzitzes and barbecues.</p>
-        </div>
-      </div>
+      <p class="hero-line">${esc(greeting)}. Here's where Heartzig Band stands today.</p>
 
       <div class="stat-grid">
         ${cards.map(c => `

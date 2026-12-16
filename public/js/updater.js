@@ -1,7 +1,7 @@
 // =====================================================================
 //  UPDATE BUTTON
 //
-//  Shows the app's version at the bottom of the menu, and a gold
+//  Shows the app's version at the bottom of the menu, and an
 //  "Update" button when a newer version is on GitHub. Pressing it asks
 //  server.py to download the new version and swap in the new files.
 //  Your entries (the data folder) are never touched.

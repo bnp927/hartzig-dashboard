@@ -193,13 +193,20 @@
     };
   }
 
+  function dateBlock(t, ctx) {
+    if (!t.due) return '<div class="tl-date none"><span class="tl-day">–</span><span class="tl-mon">No date</span></div>';
+    const d = ctx.util.parseDate(t.due);
+    return `<div class="tl-date"><span class="tl-day">${d.getDate()}</span><span class="tl-mon">${d.toLocaleDateString('en-US', { month: 'short' })}</span></div>`;
+  }
+
   function row(t, ctx) {
     const { esc, whenText, fmtDate } = ctx.util;
     if (editingId === t.id) {
       return `
         <li class="tl-item editing">
-          <span class="tl-dot"></span>
-          <form class="inline-form" data-form="edit" data-id="${esc(t.id)}">
+          ${dateBlock(t, ctx)}
+          <div class="tl-rail"><span class="tl-node"></span></div>
+          <form class="tl-card inline-form" data-form="edit" data-id="${esc(t.id)}">
             <input name="title" class="grow" value="${esc(t.title || '')}" required aria-label="Step">
             <input name="due" type="date" value="${esc(t.due || '')}" aria-label="Due date">
             <input name="phase" list="phase-list" placeholder="Stage" value="${esc(t.phase || '')}" aria-label="Stage">
@@ -215,24 +222,46 @@
       : `<button class="tl-title" data-action="rename" data-id="${esc(t.id)}" title="Click to rename">${esc(t.title)}</button>`;
     return `
       <li class="tl-item${t.done ? ' done' : ''}${overdue ? ' overdue' : ''}${t.id === justAddedId ? ' just-added' : ''}">
-        <span class="tl-dot"></span>
-        <label class="check">
-          <input type="checkbox" data-action="toggle" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Done">
-          <span class="box"></span>
-        </label>
-        <div class="tl-main">
-          ${title}
-          <div class="tl-meta">
-            ${t.due ? `<span class="${overdue ? 'danger' : ''}" title="${esc(fmtDate(t.due))}">${overdue ? 'Overdue · ' : ''}${esc(whenText(t.due))}</span>` : '<span class="muted">No date</span>'}
-            ${t.phase ? `<span class="chip">${esc(t.phase)}</span>` : ''}
-            ${t.owner ? `<span class="chip outline">${esc(t.owner)}</span>` : ''}
+        ${dateBlock(t, ctx)}
+        <div class="tl-rail">
+          <label class="tl-node" title="${t.done ? 'Mark as not done' : 'Mark as done'}">
+            <input type="checkbox" data-action="toggle" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Done">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5"/></svg>
+          </label>
+        </div>
+        <div class="tl-card">
+          <div class="tl-main">
+            ${title}
+            <div class="tl-meta">
+              ${t.due ? `<span class="${overdue ? 'danger' : ''}" title="${esc(fmtDate(t.due))}">${overdue ? 'Overdue · ' : ''}${esc(whenText(t.due))}</span>` : ''}
+              ${t.owner ? `<span class="chip">${esc(t.owner)}</span>` : ''}
+              ${t.done && t.doneAt ? `<span class="muted">Done ${esc(fmtDate(t.doneAt, { month: 'short', day: 'numeric' }))}</span>` : ''}
+            </div>
+          </div>
+          <div class="row-actions">
+            <button class="icon-btn" data-action="edit" data-id="${esc(t.id)}">Edit</button>
+            <button class="icon-btn danger" data-action="delete" data-id="${esc(t.id)}">Delete</button>
           </div>
         </div>
-        <div class="row-actions">
-          <button class="icon-btn" data-action="edit" data-id="${esc(t.id)}">Edit</button>
-          <button class="icon-btn danger" data-action="delete" data-id="${esc(t.id)}">Delete</button>
-        </div>
       </li>`;
+  }
+
+  // Group steps by stage, stages in the order their steps come up.
+  function groupByStage(shown, all) {
+    const groups = [];
+    shown.forEach(t => {
+      const key = (t.phase || '').trim() || 'No stage yet';
+      let g = groups.find(x => x.key === key);
+      if (!g) { g = { key, items: [] }; groups.push(g); }
+      g.items.push(t);
+    });
+    groups.forEach(g => {
+      const inStage = all.filter(t => ((t.phase || '').trim() || 'No stage yet') === g.key);
+      g.total = inStage.length;
+      g.done = inStage.filter(t => t.done).length;
+    });
+    // "No stage yet" goes last; the rest keep timeline order.
+    return groups.filter(g => g.key !== 'No stage yet').concat(groups.filter(g => g.key === 'No stage yet'));
   }
 
   Heartzig.addSection({
@@ -251,18 +280,7 @@
 
       const shown = sorted(tasks).filter(t => filter === 'all' || (filter === 'done' ? t.done : !t.done));
 
-      // Group by month for the timeline.
-      const groups = [];
-      shown.forEach(t => {
-        const key = t.due ? t.due.slice(0, 7) : 'none';
-        let g = groups.find(x => x.key === key);
-        if (!g) {
-          const label = t.due ? ctx.util.parseDate(t.due).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'No date yet';
-          g = { key, label, items: [] };
-          groups.push(g);
-        }
-        g.items.push(t);
-      });
+      const groups = groupByStage(shown, tasks);
 
       const phases = ['Prep', 'Branding', 'Content', 'Launch', 'After launch'].concat(uniqueValues(tasks, 'phase'))
         .filter((v, i, a) => a.indexOf(v) === i);
@@ -317,8 +335,14 @@
           <div class="progress"><span style="width:${pct}%"></span></div>
 
           ${groups.length ? groups.map(g => `
-            <h4 class="tl-month">${esc(g.label)}</h4>
-            <ul class="timeline">${g.items.map(t => row(t, ctx)).join('')}</ul>
+            <div class="tl-stage">
+              <div class="tl-stage-head">
+                <h4>${esc(g.key)}</h4>
+                <span class="muted small-text">${g.done} of ${g.total} done</span>
+                <span class="mini-progress"><span style="width:${g.total ? Math.round(g.done / g.total * 100) : 0}%"></span></span>
+              </div>
+              <ul class="timeline">${g.items.map(t => row(t, ctx)).join('')}</ul>
+            </div>
           `).join('') : `
             <div class="empty">
               ${total === 0
