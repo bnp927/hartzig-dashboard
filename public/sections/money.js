@@ -198,15 +198,11 @@
     },
 
     homeWidgets(ctx) {
-      const { esc, money, fmtDate } = ctx.util;
+      const { esc, money } = ctx.util;
       const totalIn = sum(ctx.data.contributions);
       const totalOut = sum(ctx.data.expenses);
       const left = totalIn - totalOut;
       const usedPct = totalIn ? Math.min(100, Math.round(totalOut / totalIn * 100)) : 0;
-      const recent = newestFirst(
-        ctx.data.contributions.map(x => ({ name: x.person, cents: x.cents, date: x.date, created: x.created, sign: '+' }))
-          .concat(ctx.data.expenses.map(x => ({ name: x.item, cents: x.cents, date: x.date, created: x.created, sign: '−' })))
-      ).slice(0, 5);
       return [
         {
           id: 'money-balance', title: 'In the pot', icon: 'money', size: 1, order: 20, link: 'money',
@@ -217,17 +213,6 @@
               <span><span class="muted small-text">In</span><strong class="pos">${esc(money(totalIn))}</strong></span>
               <span><span class="muted small-text">Spent</span><strong class="neg">${esc(money(totalOut))}</strong></span>
             </div>`,
-        },
-        {
-          id: 'money-recent', title: 'Money in and out', icon: 'money', size: 2, order: 70, link: 'money',
-          html: recent.length
-            ? '<ul class="w-list">' + recent.map(x => `
-                <li>
-                  <span class="w-sign ${x.sign === '+' ? 'in' : 'out'}">${x.sign}</span>
-                  <span class="w-main"><span class="w-title">${esc(x.name)}</span><span class="muted small-text">${esc(fmtDate(x.date, { month: 'short', day: 'numeric' }))}</span></span>
-                  <span class="strong ${x.sign === '+' ? 'pos' : 'neg'}">${x.sign}${esc(money(x.cents))}</span>
-                </li>`).join('') + '</ul>'
-            : '<div class="w-empty"><p class="muted">No money in or out yet.</p><a class="btn ghost small" href="#/money">Open Money</a></div>',
         },
       ];
     },

@@ -5,40 +5,15 @@
 //  widgets and shows them in a grid:
 //    - homeWidgets(ctx): returns a list of widgets, each like
 //        { id, title, icon, size (1 or 2 columns), order, link, html }
-//      Lower "order" shows first.
+//      Lower "order" shows first. Home shows the first 5 (MAX_WIDGETS).
 //    - homeAction(action, id, ctx): runs when a checkbox inside one of
 //      that section's widgets is ticked (data-home="toggle").
-//    - activity(ctx): returns things that happened, like
-//        { at (time in ms), text, icon }, for the "Recent activity" widget.
 //  Older sections that only have homePanel(el, ctx) still show up as a
 //  widget. So when you add a new section, it appears on Home by itself.
 // =====================================================================
 
 (function () {
-  function ago(ms, util) {
-    const d = new Date(ms);
-    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const n = util.daysUntil(iso);
-    if (n === 0) return 'Today';
-    if (n === -1) return 'Yesterday';
-    return util.fmtDate(iso, { month: 'short', day: 'numeric' });
-  }
-
-  // Many steps added at once (like a pasted plan) show as one line.
-  function groupActivity(events) {
-    const out = [];
-    events.sort((a, b) => b.at - a.at).forEach(e => {
-      const last = out[out.length - 1];
-      const isStep = /^Added step/.test(e.text);
-      if (last && last.isStep && isStep && Math.abs(last.at - e.at) < 120000) {
-        last.count += 1;
-        last.text = 'Added ' + last.count + ' steps to the launch plan';
-      } else {
-        out.push(Object.assign({ isStep, count: 1 }, e));
-      }
-    });
-    return out;
-  }
+  const MAX_WIDGETS = 5;
 
   Heartzig.addSection({
     id: 'home',
@@ -55,7 +30,6 @@
       const todayText = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
       const widgets = [];
-      const events = [];
       others.forEach(s => {
         const sctx = ctx.contextFor(s);
         try {
@@ -64,23 +38,12 @@
           } else if (typeof s.homePanel === 'function') {
             widgets.push({ section: s.id, id: 'panel-' + s.id, title: s.title, icon: s.icon, size: 2, order: 200, link: s.id, panel: s });
           }
-          if (typeof s.activity === 'function') (s.activity(sctx) || []).forEach(e => events.push(e));
         } catch (e) { console.error(e); }
       });
 
-      const recent = groupActivity(events).slice(0, 6);
-      widgets.push({
-        id: 'activity', title: 'Recent activity', icon: 'star', size: 2, order: 60,
-        html: recent.length
-          ? '<ul class="w-list activity">' + recent.map(e => `
-              <li>
-                <span class="act-icon ${e.tone === 'pos' ? 'pos' : ''}">${ctx.icon(e.icon || 'star')}</span>
-                <span class="w-main"><span class="w-title">${esc(e.text)}</span></span>
-                <span class="muted small-text">${esc(ago(e.at, ctx.util))}</span>
-              </li>`).join('') + '</ul>'
-          : '<p class="muted">Things you add or finish will show here.</p>',
-      });
+      // Home keeps to a calm handful of widgets. Change MAX_WIDGETS to show more.
       widgets.sort((a, b) => a.order - b.order);
+      widgets.splice(MAX_WIDGETS);
 
       view.innerHTML = `
         <div class="home-head">
