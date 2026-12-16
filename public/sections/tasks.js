@@ -158,7 +158,7 @@
       const letters = plain.replace(/[^a-zA-Z]/g, '');
       const prev = steps[steps.length - 1];
 
-      // "Due: Jan 5" or "Who: Simcha" on its own line belongs to the step above.
+      // "Due: Jan 5" or "Who: Sam" on its own line belongs to the step above.
       const field = plain.match(/^(due|date|when|by|who|owner|assigned to)\s*:\s*(.+)$/i);
       if (prev && field) {
         if (/^(who|owner|assigned to)$/i.test(field[1])) prev.owner = field[2].replace(/^@/, '').trim();
