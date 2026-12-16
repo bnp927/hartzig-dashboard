@@ -14,9 +14,8 @@
 Heartzig.sectionFiles = [
   'home',
   'tasks',
+  'calendar',
   'money',
-  // 'bookings',
-  // 'gigs',
   // 'contacts',
   // 'content',
 ];

@@ -1,4 +1,4 @@
 {
-  "version": "1.3.0",
-  "notes": "New versions show up right away, and you'll see a message if a check can't reach GitHub."
+  "version": "1.4.0",
+  "notes": "Adds a Calendar for bookings and reminders, and a way to paste a whole timeline into the Launch Plan."
 }

@@ -8,6 +8,8 @@
 //  Adding a step: type it and press Return. The date, stage and
 //  person stay picked, so you can add several in a row.
 //  Changing a step: click its name to rename it, or Edit for the rest.
+//  Pasting a whole timeline: "Paste a timeline" turns plain text into
+//  steps (see parseTimeline below). It only adds; it never removes.
 // =====================================================================
 
 (function () {
@@ -18,6 +20,133 @@
   let justAddedId = null;
   // What's picked in the quick-add bar, kept between redraws.
   const draft = { due: '', phase: '', owner: '' };
+  let pasteOpen = false;
+  let pasteText = '';
+  let addedMessage = '';
+
+  // ---------------------------------------------------------------
+  //  PASTE A TIMELINE
+  //  Turns plain text into steps. Understands:
+  //    - one step per line, with or without "-", "*", "•", "1." in front
+  //    - "[ ]" / "[x]" checkboxes (x = already done)
+  //    - dates anywhere in the line: 2027-01-15, 1/15, 1/15/27,
+  //      Jan 15, January 15 2027, 15 Jan, Week of Jan 15
+  //    - headings become stages: lines ending in ":", "# Heading",
+  //      or SHORT ALL-CAPS lines. A heading that's a date or month
+  //      ("January", "Week of Jan 5:") gives that date to the steps under it.
+  //    - "@Name" sets who's on it
+  // ---------------------------------------------------------------
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+  const WEEKDAY_RE = '(?:(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\\.?,?\\s+)?';
+  const DATE_PATTERNS = [
+    { re: new RegExp('\\b' + WEEKDAY_RE + '(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b', 'i'), get: m => [+m[1], +m[2], +m[3]] },
+    { re: new RegExp('\\b' + WEEKDAY_RE + '(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?\\b', 'i'), get: m => [m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : null, +m[1], +m[2]] },
+    { re: new RegExp('\\b' + WEEKDAY_RE + MONTH_RE + '\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b', 'i'), get: m => [m[3] ? +m[3] : null, monthNum(m[1]), +m[2]] },
+    { re: new RegExp('\\b' + WEEKDAY_RE + '(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?' + MONTH_RE + '(?:,?\\s+(\\d{4}))?\\b', 'i'), get: m => [m[3] ? +m[3] : null, monthNum(m[2]), +m[1]] },
+    { re: new RegExp('\\b' + MONTH_RE + '(?:\\s+(\\d{4}))?\\b', 'i'), get: m => [m[2] ? +m[2] : null, monthNum(m[1]), 1], monthOnly: true },
+  ];
+  function monthNum(word) { return MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1; }
+
+  function isoFrom(y, m, d, todayIso) {
+    if (!m || m > 12 || !d || d > 31) return '';
+    const t = todayIso.split('-').map(Number);
+    let year = y;
+    if (!year) {
+      // No year given: use this year, unless that's more than 2 months ago.
+      year = t[0];
+      const guess = new Date(year, m - 1, d);
+      const now = new Date(t[0], t[1] - 1, t[2]);
+      if ((now - guess) / 86400000 > 60) year += 1;
+    }
+    const check = new Date(year, m - 1, d);
+    if (check.getMonth() !== m - 1) return '';
+    return year + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  }
+
+  // Find a date in a piece of text. Returns { iso, rest, monthOnly } or null.
+  function findDate(text, todayIso, allowMonthOnly) {
+    for (const p of DATE_PATTERNS) {
+      if (p.monthOnly && !allowMonthOnly) continue;
+      const m = text.match(p.re);
+      if (!m) continue;
+      // A month word inside a normal sentence ("may") only counts when it's alone-ish.
+      if (p.monthOnly && /^may$/i.test(m[1]) && text.trim().toLowerCase() !== 'may') continue;
+      const [y, mo, d] = p.get(m);
+      const iso = isoFrom(y, mo, d, todayIso);
+      if (!iso) continue;
+      let rest = text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length);
+      rest = rest.replace(/\b(week of|by|due|on|before|until)\s*$/i, ' ')
+        .replace(/^\s*(week of)\b/i, ' ');
+      return { iso, rest, monthOnly: !!p.monthOnly };
+    }
+    return null;
+  }
+
+  function tidy(text) {
+    return text
+      .replace(/\*\*|__|`/g, '')
+      .replace(/\(\s*\)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s\-–—:|,.()]+/, '')
+      .replace(/[\s\-–—:|,(]+$/, '')
+      .replace(/\b(due|by|on|until|before)\s*$/i, '')
+      .trim();
+  }
+
+  function parseTimeline(text, todayIso) {
+    const steps = [];
+    let phase = '';
+    let dateContext = '';
+    String(text || '').split(/\r?\n/).forEach(raw => {
+      let line = raw.replace(/\t/g, ' ').trim();
+      if (!line || /^[-=_*~]{3,}$/.test(line)) return;
+
+      const bullet = /^([-*•–—+>]|\d{1,3}[.)]|[a-zA-Z][.)])\s+/.test(line);
+      line = line.replace(/^([-*•–—+>]|\d{1,3}[.)]|[a-zA-Z][.)])\s+/, '');
+      let done = false;
+      const box = line.match(/^\[( |x|X|✓)?\]\s*/);
+      if (box) { done = !!box[1] && box[1] !== ' '; line = line.slice(box[0].length); }
+      line = line.replace(/\s*(\((done|finished)\)|\[done\]|[✅✔☑✓])\s*/gi, () => { done = true; return ' '; }).trim();
+
+      const plain = line.replace(/\*\*|__/g, '').trim();
+      const letters = plain.replace(/[^a-zA-Z]/g, '');
+      const isHeading = !box && (
+        /^#{1,6}\s/.test(line) ||
+        (/:$/.test(plain) && plain.length <= 60) ||
+        (!bullet && letters.length >= 3 && letters === letters.toUpperCase() && plain.length <= 40) ||
+        (!bullet && /^\*\*[^*]+\*\*$/.test(line))
+      );
+      if (isHeading) {
+        const head = plain.replace(/^#+\s*/, '').replace(/:$/, '').trim();
+        const found = findDate(head, todayIso, true);
+        if (found) {
+          dateContext = found.iso;
+          const leftover = tidy(found.rest);
+          phase = leftover && !/^(week|month)s?$/i.test(leftover) ? titleCase(leftover) : phase;
+        } else {
+          phase = titleCase(head);
+          dateContext = '';
+        }
+        return;
+      }
+
+      let owner = '';
+      line = line.replace(/(^|\s)@([A-Za-z][\w'-]*)/, (_, sp, name) => { owner = name; return sp; });
+      const found = findDate(line, todayIso, false);
+      let title = tidy(found ? found.rest : line);
+      if (!title) return;
+      title = title.charAt(0).toUpperCase() + title.slice(1);
+      steps.push({ title, due: found ? found.iso : dateContext, phase, owner, done });
+    });
+    return steps;
+  }
+
+  function titleCase(s) {
+    return s === s.toUpperCase() ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : s;
+  }
+
+  Heartzig.parseTimeline = parseTimeline;
 
   function addDays(n) {
     const d = new Date();
@@ -154,6 +283,7 @@
               return `<button type="button" class="pill${draft.due === value ? ' on' : ''}" data-action="pick-date" data-value="${esc(value)}">${esc(label)}</button>`;
             }).join('')}
             <button type="button" class="link-btn" data-action="details">${showDetails ? 'Hide stage and who' : '+ Stage and who'}</button>
+            <button type="button" class="link-btn paste-link" data-action="paste">${pasteOpen ? 'Close paste box' : 'Paste a timeline'}</button>
           </div>
           ${showDetails ? `
             <div class="quick-row">
@@ -165,6 +295,13 @@
               ${owners.map(o => `<button type="button" class="pill${draft.owner === o ? ' on' : ''}" data-action="pick-owner" data-value="${esc(o)}">${esc(o)}</button>`).join('')}
               <input class="small" data-draft="owner" placeholder="New name" value="${esc(owners.includes(draft.owner) ? '' : draft.owner)}" aria-label="Who's on it">
             </div>` : ''}
+          ${pasteOpen ? `
+            <div class="paste-box">
+              <p class="muted small-text paste-help">Paste your whole timeline: one step per line. Dates like <strong>Jan 5</strong> or <strong>1/5</strong> are picked up, and lines ending in a colon (like <strong>Branding:</strong>) become stages. You'll see a preview before anything is added.</p>
+              <textarea data-paste placeholder="Branding:&#10;- Design logo by Dec 20&#10;- Buy domain&#10;Launch:&#10;- Launch party Feb 1" aria-label="Paste your timeline">${esc(pasteText)}</textarea>
+              <div data-paste-preview></div>
+            </div>` : ''}
+          ${addedMessage ? `<p class="paste-done">${esc(addedMessage)}</p>` : ''}
           <datalist id="phase-list">${phases.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
           <datalist id="owner-list">${owners.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
         </div>
@@ -198,6 +335,31 @@
         const input = quickInput();
         if (input) { input.value = typed; input.focus(); }
       };
+
+      // ---- paste a timeline: live preview
+      const drawPreview = () => {
+        const box = view.querySelector('[data-paste-preview]');
+        if (!box) return;
+        const steps = parseTimeline(pasteText, ctx.util.today());
+        if (!pasteText.trim()) { box.innerHTML = ''; return; }
+        if (!steps.length) { box.innerHTML = '<p class="muted small-text">No steps found yet. Put each step on its own line.</p>'; return; }
+        box.innerHTML = `
+          <ul class="paste-preview">${steps.map(st => `
+            <li>
+              <span class="grow">${st.done ? '✓ ' : ''}${esc(st.title)}</span>
+              <span class="muted small-text">${st.due ? esc(ctx.util.fmtDate(st.due, { month: 'short', day: 'numeric', year: 'numeric' })) : 'No date'}</span>
+              ${st.phase ? `<span class="chip">${esc(st.phase)}</span>` : ''}
+              ${st.owner ? `<span class="chip outline">${esc(st.owner)}</span>` : ''}
+            </li>`).join('')}
+          </ul>
+          <div class="paste-actions">
+            <button type="button" class="btn primary" data-action="paste-add">Add ${steps.length} step${steps.length === 1 ? '' : 's'}</button>
+            <button type="button" class="btn ghost" data-action="paste-clear">Clear</button>
+            <span class="muted small-text">Your current steps stay as they are.</span>
+          </div>`;
+      };
+      drawPreview();
+      addedMessage = '';
 
       // Put the cursor in the in-place rename box if one is open.
       const renameBox = view.querySelector('[data-rename]');
@@ -244,6 +406,27 @@
         if (action === 'pick-phase') { draft.phase = draft.phase === value ? '' : value; return redrawKeepingText(); }
         if (action === 'pick-owner') { draft.owner = draft.owner === value ? '' : value; return redrawKeepingText(); }
         if (action === 'details') { showDetails = !showDetails; return redrawKeepingText(); }
+        if (action === 'paste') {
+          pasteOpen = !pasteOpen;
+          ctx.refresh();
+          const ta = view.querySelector('[data-paste]');
+          if (ta) ta.focus();
+          return;
+        }
+        if (action === 'paste-clear') { pasteText = ''; ctx.refresh(); const ta = view.querySelector('[data-paste]'); if (ta) ta.focus(); return; }
+        if (action === 'paste-add') {
+          const steps = parseTimeline(pasteText, ctx.util.today());
+          const now = Date.now();
+          steps.forEach((st, i) => tasks.push({
+            id: uid(), title: st.title, due: st.due, phase: st.phase, owner: st.owner,
+            done: st.done, doneAt: st.done ? ctx.util.today() : null, created: now + i,
+          }));
+          addedMessage = 'Added ' + steps.length + ' step' + (steps.length === 1 ? '' : 's') + ' to your launch plan.';
+          pasteText = '';
+          pasteOpen = false;
+          filter = 'all';
+          return ctx.refresh();
+        }
         if (action === 'filter') { filter = btn.dataset.filter; ctx.refresh(); }
         if (action === 'rename') { renamingId = id; editingId = null; ctx.refresh(); }
         if (action === 'edit') { editingId = id; renamingId = null; ctx.refresh(); }
@@ -276,6 +459,7 @@
 
       // ---- typing in the quick-add date or "new name" boxes
       view.oninput = e => {
+        if (e.target.dataset.paste !== undefined) { pasteText = e.target.value; drawPreview(); return; }
         if (e.target.closest('[data-form="add"]') && e.target.name === 'due') draft.due = e.target.value;
         if (e.target.dataset.draft === 'owner') {
           draft.owner = e.target.value.trim();

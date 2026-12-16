@@ -246,6 +246,11 @@ window.Heartzig = (function () {
     await load();
     window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
     render();
+    // Let sections start anything that runs in the background (like reminder alerts).
+    sections.forEach(def => {
+      if (typeof def.onStart !== 'function') return;
+      try { def.onStart(contextFor(def)); } catch (e) { console.error(e); }
+    });
     if (serverMode && Heartzig.updater) Heartzig.updater.init();
   }
 
@@ -256,5 +261,8 @@ window.Heartzig = (function () {
     while (saving) await new Promise(r => setTimeout(r, 100));
   }
 
-  return { addSection, start, util, icon, saveNow, isServerMode: () => serverMode, sectionFiles: [] };
+  // Redraw the page you're on (used when something changes in the background).
+  function redraw() { render(); }
+
+  return { addSection, start, util, icon, saveNow, redraw, isServerMode: () => serverMode, sectionFiles: [] };
 })();

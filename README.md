@@ -62,20 +62,28 @@ heartzig-dashboard/
     js/updater.js        The Update button.
     sections/            One file per section:
       home.js            The dashboard you land on.
-      tasks.js           Launch Plan (steps, dates, who's on it, timeline).
+      tasks.js           Launch Plan (steps, dates, who's on it, timeline, paste a timeline).
+      calendar.js        Calendar (bookings and reminders).
       money.js           Money Tracker (who chipped in, what was spent, what's left).
       _template.js       A ready-to-copy example for your next section.
     assets/              Logo files.
 ```
 
+## Reminders
+
+Reminders pop up only while the dashboard is open in Safari (at their
+time, or 9:00 AM on the day if they have no time). If the app is closed,
+nothing can pop up, but late reminders show in red on Home and in
+Calendar the next time you open it.
+
 ## Adding a new section later
 
-Each section is one file, and the list says which ones to show. To add, say, a gig calendar:
+Each section is one file, and the list says which ones to show. To add, say, a contacts list:
 
-1. Copy `public/sections/_template.js` and name the copy `gigs.js`.
-2. In the copy, change `id: 'example'` to `id: 'gigs'` and the title to `'Gig Calendar'`.
-3. Open `public/js/sections-list.js` and add `'gigs',` to the list.
-4. Refresh Safari. "Gig Calendar" shows in the menu, with its own saved data.
+1. Copy `public/sections/_template.js` and name the copy `contacts.js`.
+2. In the copy, change `id: 'example'` to `id: 'contacts'` and the title to `'Contacts'`.
+3. Open `public/js/sections-list.js` and add `'contacts',` to the list.
+4. Refresh Safari. "Contacts" shows in the menu, with its own saved data.
 
 If a section gives the Home page a tile (`homeCards`) or a box (`homePanel`),
 Home shows it automatically.
