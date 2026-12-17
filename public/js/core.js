@@ -69,6 +69,12 @@ window.Heartzig = (function () {
       if (!d) return null;
       return Math.round((d - util.parseDate(util.today())) / 86400000);
     },
+    // "19:30" -> "7:30 PM"
+    time(t) {
+      if (!t) return '';
+      const [h, m] = t.split(':').map(Number);
+      return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + (h >= 12 ? 'PM' : 'AM');
+    },
     whenText(iso) {
       const n = util.daysUntil(iso);
       if (n === null) return '';
@@ -90,6 +96,8 @@ window.Heartzig = (function () {
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
     shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   };
   function icon(name) {
@@ -583,7 +591,19 @@ window.Heartzig = (function () {
       if (!r.ok) throw new Error('Couldn\'t read this Mac\'s saved entries.');
       const local = await r.json();
       const out = {};
-      Object.entries((local && local.sections) || {}).forEach(([id, data]) => {
+      const sectionsOnMac = Object.assign({}, (local && local.sections) || {});
+      // Older versions kept bookings and reminders together in Calendar.
+      // They now live on the Events and Reminders pages.
+      const cal = sectionsOnMac.calendar;
+      if (cal && Array.isArray(cal.items)) {
+        const strip = it => { const c = Object.assign({}, it); delete c.kind; return c; };
+        const events = cal.items.filter(it => it.kind === 'booking').map(it => Object.assign({ client: '' }, strip(it), { done: undefined, alerted: undefined }));
+        const reminders = cal.items.filter(it => it.kind === 'reminder').map(it => { const r = strip(it); delete r.place; delete r.cents; delete r.status; return r; });
+        if (events.length && !sectionsOnMac.events) sectionsOnMac.events = { events: JSON.parse(JSON.stringify(events)) };
+        if (reminders.length && !sectionsOnMac.reminders) sectionsOnMac.reminders = { reminders: reminders };
+        delete sectionsOnMac.calendar;
+      }
+      Object.entries(sectionsOnMac).forEach(([id, data]) => {
         if (!allDefs.some(d => d.id === id && d.id !== 'admin')) return;
         if (!data || typeof data !== 'object' || Array.isArray(data)) return;
         const hasItems = Object.values(data).some(v => Array.isArray(v) && v.length);
@@ -604,7 +624,12 @@ window.Heartzig = (function () {
     },
   };
 
+  // One page can hand a value to another (the Calendar hands Events a date).
+  const prefill = {};
+  function setPrefill(key, value) { prefill[key] = value; }
+  function takePrefill(key) { const v = prefill[key]; delete prefill[key]; return v; }
+
   async function signOut() { if (db) await db.auth.signOut(); location.reload(); }
 
-  return { addSection, start, util, icon, saveNow, redraw, toast, signOut, cloud, isServerMode: () => isLocal, sectionFiles: [] };
+  return { addSection, start, util, icon, saveNow, redraw, toast, signOut, cloud, setPrefill, takePrefill, isServerMode: () => isLocal, sectionFiles: [] };
 })();

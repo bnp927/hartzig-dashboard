@@ -1,6 +1,6 @@
 # Heartzig Band Dashboard
 
-Your band's home base: a dashboard, a launch plan, a calendar and a money tracker.
+Your band's home base: a dashboard, a launch plan, a calendar, events, reminders, billing and a money tracker.
 
 It's online at **https://heartzig.vercel.app**, where you and the people you add sign in.
 It also still runs on your own Mac (below). Both show the same entries, because the
@@ -87,7 +87,10 @@ heartzig-dashboard/
     sections/            One file per section:
       home.js            The widget dashboard you land on (sections add widgets with homeWidgets).
       tasks.js           Launch Plan (steps, dates, who's on it, timeline, paste a timeline).
-      calendar.js        Calendar (bookings and reminders).
+      calendar.js        Calendar (a month view of events and reminders; it keeps no entries itself).
+      events.js          Events (each gig: date, time, place, client, price, status, notes).
+      reminders.js       Reminders (to-dos with a due date; overdue ones in red; next few on Home).
+      billing.js         Billing (your price list, and each event's charge, paid or not).
       money.js           Money Tracker (who chipped in, what was spent, what's left).
       admin.js           The Admin page (people, activity log, copy from this Mac).
       _template.js       A ready-to-copy example for your next section.
@@ -96,10 +99,18 @@ heartzig-dashboard/
 
 ## Reminders
 
-Reminders pop up only while the dashboard is open in Safari (at their
-time, or 9:00 AM on the day if they have no time). If the app is closed,
-nothing can pop up, but late reminders show in red on Home and in
+Reminders live on the **Reminders** page. They pop up only while the dashboard is open
+(at their time, or 9:00 AM on the day if they have no time). If the app is closed,
+nothing can pop up, but overdue reminders show in red on Home, on Reminders and on the
 Calendar the next time you open it.
+
+## Events and billing
+
+- Add each gig on the **Events** page. It shows on the **Calendar** by itself.
+- The price you type on an event is that event's charge on the **Billing** page,
+  where you mark it paid. Billing adds up what's still owed, what's coming up and what's paid.
+- Billing also has your **price list**, for what you charge for each kind of job.
+- Each page has its own checkbox on the Admin page, so you choose who sees Billing.
 
 ## Adding a new section later
 

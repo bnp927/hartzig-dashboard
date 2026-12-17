@@ -547,3 +547,23 @@ input.small { flex: 0 1 130px; padding: 4px 11px; border-radius: 999px; font-siz
 @media (max-width: 700px) {
   .log-row { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* ---------- events, reminders, billing ---------- */
+.gap-top { margin-top: 16px; }
+.push-right { margin-left: auto; }
+.badge.bad { background: var(--danger-soft); color: var(--danger); }
+.event-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-top: 10px; }
+.event-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.event-form label input, .event-form label select { width: 100%; }
+.event-form .span-2 { grid-column: 1 / -1; }
+.event-form .quick-row { margin-top: 2px; }
+.event-form .quick-label { width: auto; margin-right: 4px; }
+.money-row.editing .event-form { flex: 1; margin-top: 0; }
+.event-row { align-items: flex-start; }
+.event-date { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; text-align: center; background: var(--surface); }
+.event-date span:first-child { width: 100%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; padding: 2px 0; }
+.event-date strong { font-size: 20px; font-weight: 800; line-height: 1.2; }
+.event-date span:last-child { font-size: 11px; font-weight: 650; color: var(--muted); padding-bottom: 3px; }
+.cal-row .open-link { white-space: nowrap; }
+@media (max-width: 640px) { .event-form { grid-template-columns: minmax(0, 1fr); } }
+.cal-dot.reminder-dot { background: var(--accent); }

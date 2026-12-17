@@ -1,4 +1,4 @@
 {
-  "version": "1.7.0",
-  "notes": "Sign-in, an Admin page to add people as Editor or Viewer and pick what they see, and an activity log. Your entries now live online."
+  "version": "1.8.0",
+  "notes": "New pages: Events (add each gig, it shows on the calendar), Reminders (due dates, overdue in red, next few on Home) and Billing (price list, and each event's charge, paid or not)."
 }
