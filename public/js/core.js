@@ -430,6 +430,7 @@ window.Heartzig = (function () {
           const err = e.target.querySelector('.form-error');
           const btn = e.target.querySelector('button');
           err.hidden = true;
+          if (String(f.get('name')).trim() === String(f.get('code')).trim()) { err.textContent = 'The setup code goes only in the first box. Type the name you\'ll sign in with as your profile name.'; err.hidden = false; return; }
           if (f.get('password') !== f.get('again')) { err.textContent = 'The two passwords don\'t match.'; err.hidden = false; return; }
           btn.disabled = true;
           try {
