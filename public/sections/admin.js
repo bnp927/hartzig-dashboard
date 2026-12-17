@@ -85,7 +85,7 @@
     render(view, ctx) {
       const { esc } = ctx.util;
       const choices = Heartzig.cloud.sectionChoices();
-      if (!draft.sections) draft.sections = choices.map(s => s.id);
+      if (!draft.sections) draft.sections = choices.filter(s => !s.private).map(s => s.id);
       const me = Heartzig.cloud.me();
       const titles = ids => (ids || []).map(id => Heartzig.cloud.sectionTitle(id)).join(', ') || 'Nothing yet';
 

@@ -1,4 +1,4 @@
 {
-  "version": "1.8.0",
-  "notes": "New pages: Events (add each gig, it shows on the calendar), Reminders (due dates, overdue in red, next few on Home) and Billing (price list, and each event's charge, paid or not)."
+  "version": "1.9.0",
+  "notes": "Fewer tabs: Billing is now part of Money, and the launch plan lives on the Calendar with a tick-off checklist on the side. Home has an Edit widgets button. New Docs page for contracts and files."
 }

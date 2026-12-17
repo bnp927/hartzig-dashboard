@@ -423,12 +423,23 @@
 
   Heartzig.addSection({
     id: 'tasks',
-    title: 'Launch Plan',
+    title: 'Launch plan',
+    pageTitle: 'Launch plan',
+    adminTitle: 'Launch plan (on Calendar)',
     icon: 'tasks',
+    // No tab of its own any more: the plan lives on the Calendar page.
+    // This full page (paste a timeline, stages, select) opens from there.
+    hidden: true,
+    partOf: 'calendar',
+    navAs: 'calendar',
     defaultData: () => ({ tasks: [], lastPaste: null }),
 
-    render(view, ctx) {
+    // Helpers the Calendar uses for its checklist panel.
+    plan: { list, inOrder, sorted, isOverdue, orderForNew, groupByStage },
+
+    render(view, ctx, actions) {
       const { esc, uid } = ctx.util;
+      if (actions) actions.innerHTML = '<a class="btn ghost small" href="#/calendar">‹ Back to Calendar</a>';
       const tasks = list(ctx);
       const total = tasks.length;
       const doneCount = tasks.filter(t => t.done).length;
@@ -815,7 +826,7 @@
                   <span class="w-main"><span class="w-title">${esc(t.title)}</span>${t.phase ? `<span class="muted small-text">${esc(t.phase)}</span>` : ''}</span>
                   <span class="${isOverdue(t, ctx.util) ? 'danger strong' : 'muted'} small-text">${t.due ? esc(whenText(t.due)) : esc(t.label || '')}</span>
                 </li>`).join('') + '</ul>'
-            : `<p class="muted">${tasks.length ? 'Everything is done. Nice work.' : 'Nothing yet. Add steps in Launch Plan.'}</p>`,
+            : `<p class="muted">${tasks.length ? 'Everything is done. Nice work.' : 'Nothing yet. Add steps on the Calendar.'}</p>`,
         },
       ];
     },

@@ -1,7 +1,13 @@
 // =====================================================================
-//  MONEY  (who chipped in, what was spent, what's left)
+//  MONEY  (one page for all the money)
 //
-//  Saved data looks like:
+//  The page has up to three parts, and each person sees the ones the
+//  admin ticked for them:
+//    - Gig payments: what clients owe for each event  (sections/billing.js)
+//    - Band fund:    who chipped in, what was spent, what's left (this file)
+//    - Price list:   what you charge                  (sections/billing.js)
+//
+//  The band fund's saved data looks like:
 //    {
 //      contributions: [ { id, person, cents, date, note } ],
 //      expenses:      [ { id, item, category, cents, date, note } ]
@@ -11,6 +17,7 @@
 
 (function () {
   let editing = null; // { kind: 'contributions' | 'expenses', id }
+  let part = null;    // which part of the page is showing: 'gigs', 'fund' or 'prices'
 
   const KINDS = {
     contributions: {
@@ -100,19 +107,12 @@
     }).join('') + '</ul>';
   }
 
-  Heartzig.addSection({
-    id: 'money',
-    title: 'Money',
-    pageTitle: 'Money Tracker',
-    icon: 'money',
-    defaultData: () => ({ contributions: [], expenses: [] }),
-
-    render(view, ctx) {
+  // The band fund part: chipped in, spent, and where it went.
+  function renderFund(view, ctx) {
       const { esc, money, uid, parseMoney } = ctx.util;
       const data = ctx.data;
       const totalIn = sum(data.contributions);
       const totalOut = sum(data.expenses);
-      const balance = totalIn - totalOut;
       const people = groupTotals(data.contributions, 'person').map(p => p[0]).filter(p => p !== 'Not set');
 
       const column = kind => `
@@ -121,23 +121,19 @@
             <h3>${esc(KINDS[kind].title)}</h3>
             <span class="${kind === 'contributions' ? 'pos' : 'neg'} strong">${esc(money(kind === 'contributions' ? totalIn : totalOut))}</span>
           </div>
+          ${ctx.canEdit ? `
           <form class="inline-form stacked" data-form="add" data-kind="${kind}">
             ${fields(kind, {}, ctx)}
             <button class="btn primary" type="submit">${esc(KINDS[kind].button)}</button>
           </form>
-          <p class="form-error" data-error="${kind}" hidden>Please type an amount like 25 or 25.50</p>
+          <p class="form-error" data-error="${kind}" hidden>Please type an amount like 25 or 25.50</p>` : ''}
           ${data[kind].length
             ? `<ul class="money-list">${newestFirst(data[kind]).map(x => entryRow(kind, x, ctx)).join('')}</ul>`
             : `<div class="empty"><p class="muted">${esc(KINDS[kind].empty)}</p></div>`}
         </div>`;
 
       view.innerHTML = `
-        <div class="stat-grid three">
-          <div class="stat card"><span class="stat-label">Chipped in</span><span class="stat-value pos">${esc(money(totalIn))}</span><span class="stat-detail">${data.contributions.length} payments</span></div>
-          <div class="stat card"><span class="stat-label">Spent</span><span class="stat-value neg">${esc(money(totalOut))}</span><span class="stat-detail">${data.expenses.length} expenses</span></div>
-          <div class="stat card highlight" data-tone="${balance < 0 ? 'danger' : ''}"><span class="stat-label">Left in the pot</span><span class="stat-value">${esc(money(balance))}</span><span class="stat-detail">${balance < 0 ? 'More spent than chipped in' : 'Chipped in minus spent'}</span></div>
-        </div>
-
+        <p class="muted small-text part-help">The band's own money: what each of you put in, and what the band paid for.</p>
         <div class="two-col">
           ${column('contributions')}
           ${column('expenses')}
@@ -155,6 +151,7 @@
 
       view.onsubmit = e => {
         e.preventDefault();
+        if (!ctx.canEdit) return;
         const form = e.target;
         const kind = form.dataset.kind;
         const f = new FormData(form);
@@ -183,7 +180,7 @@
 
       view.onclick = e => {
         const btn = e.target.closest('[data-action]');
-        if (!btn) return;
+        if (!btn || !ctx.canEdit) return;
         const { action, kind, id } = btn.dataset;
         if (action === 'edit') { editing = { kind, id }; ctx.refresh(); }
         if (action === 'cancel') { editing = null; ctx.refresh(); }
@@ -195,9 +192,66 @@
           }
         }
       };
+  }
+
+  Heartzig.addSection({
+    id: 'money',
+    title: 'Money',
+    pageTitle: 'Money',
+    adminTitle: 'Band fund (on Money)',
+    icon: 'money',
+    defaultData: () => ({ contributions: [], expenses: [] }),
+
+    render(view, ctx) {
+      const { esc, money } = ctx.util;
+      const billingDef = ctx.allSections().find(s => s.id === 'billing');
+      const bctx = billingDef ? ctx.contextFor(billingDef) : null;
+      const hasFund = ctx.canView;
+      const parts = [];
+      if (billingDef) parts.push(['gigs', 'Gig payments']);
+      if (hasFund) parts.push(['fund', 'Band fund']);
+      if (billingDef) parts.push(['prices', 'Price list']);
+      if (!parts.length) { view.innerHTML = '<div class="card empty"><p class="muted">Nothing here has been shared with you.</p></div>'; return; }
+      if (!parts.some(p => p[0] === part)) part = parts[0][0];
+
+      // The three numbers that matter most, at the top.
+      const stats = [];
+      const t = billingDef ? billingDef.totals(bctx) : null;
+      if (t) {
+        stats.push(`<div class="stat card${t.owed.length ? ' highlight' : ''}" data-tone="${t.owed.length ? 'danger' : ''}"><span class="stat-label">Owed to you</span><span class="stat-value">${esc(money(t.owedCents))}</span><span class="stat-detail">${t.owed.length ? t.owed.length + ' gig' + (t.owed.length === 1 ? '' : 's') + ' played and not paid' : 'Every played gig is paid'}</span></div>`);
+        stats.push(`<div class="stat card"><span class="stat-label">Coming in</span><span class="stat-value">${esc(money(t.upcomingCents))}</span><span class="stat-detail">${t.upcoming.length} booked gig${t.upcoming.length === 1 ? '' : 's'} not paid yet</span></div>`);
+      }
+      if (hasFund) {
+        const left = sum(ctx.data.contributions) - sum(ctx.data.expenses);
+        stats.push(`<div class="stat card${t ? '' : ' highlight'}" data-tone="${left < 0 ? 'danger' : ''}"><span class="stat-label">In the band fund</span><span class="stat-value ${t && left < 0 ? 'neg' : ''}">${esc(money(left))}</span><span class="stat-detail">${esc(money(sum(ctx.data.contributions)))} in · ${esc(money(sum(ctx.data.expenses)))} spent</span></div>`);
+      }
+
+      view.innerHTML = `
+        ${stats.length ? `<div class="stat-grid${stats.length === 3 ? ' three' : ''}">${stats.join('')}</div>` : ''}
+        ${parts.length > 1 ? `
+          <div class="part-switch">
+            <div class="segmented big" role="tablist" aria-label="Money">
+              ${parts.map(([k, label]) => `<button type="button" role="tab" class="${part === k ? 'on' : ''}" data-action="part" data-value="${k}">${label}</button>`).join('')}
+            </div>
+          </div>` : ''}
+        <div data-part></div>`;
+
+      const el = view.querySelector('[data-part]');
+      if (part === 'fund') renderFund(el, ctx);
+      else if (part === 'gigs') billingDef.renderGigs(el, bctx);
+      else billingDef.renderPrices(el, bctx);
+
+      view.onclick = e => {
+        const btn = e.target.closest('[data-action="part"]');
+        if (!btn) return;
+        part = btn.dataset.value;
+        editing = null;
+        ctx.refresh();
+      };
     },
 
     homeWidgets(ctx) {
+      if (!ctx.canView) return [];
       const { esc, money } = ctx.util;
       const totalIn = sum(ctx.data.contributions);
       const totalOut = sum(ctx.data.expenses);
@@ -205,7 +259,7 @@
       const usedPct = totalIn ? Math.min(100, Math.round(totalOut / totalIn * 100)) : 0;
       return [
         {
-          id: 'money-balance', title: 'In the pot', icon: 'money', size: 1, order: 20, link: 'money',
+          id: 'money-balance', title: 'Band fund', icon: 'money', size: 1, order: 20, link: 'money',
           html: `
             <div class="w-big ${left < 0 ? 'danger' : ''}">${esc(money(left))}</div>
             <div class="bar w-bar"><span style="width:${usedPct}%"></span></div>

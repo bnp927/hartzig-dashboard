@@ -1,6 +1,6 @@
 # Heartzig Band Dashboard
 
-Your band's home base: a dashboard, a launch plan, a calendar, events, reminders, billing and a money tracker.
+Your band's home base: Home, Events, Calendar (with the launch plan), Reminders, Money (gig payments, band fund, prices) and Docs.
 
 It's online at **https://heartzig.vercel.app**, where you and the people you add sign in.
 It also still runs on your own Mac (below). Both show the same entries, because the
@@ -85,13 +85,14 @@ heartzig-dashboard/
     js/sections-list.js  THE LIST of sections. One name per section.
     js/updater.js        The Update button.
     sections/            One file per section:
-      home.js            The widget dashboard you land on (sections add widgets with homeWidgets).
-      tasks.js           Launch Plan (steps, dates, who's on it, timeline, paste a timeline).
-      calendar.js        Calendar (a month view of events and reminders; it keeps no entries itself).
+      home.js            The widget dashboard you land on. "Edit widgets" lets each person pick and order theirs.
+      tasks.js           The launch plan (no tab: its checklist is on the Calendar, "Open full plan" opens this page).
+      calendar.js        Calendar (events, reminders and dated plan steps, plus the plan checklist on the side).
       events.js          Events (each gig: date, time, place, client, price, status, notes).
       reminders.js       Reminders (to-dos with a due date; overdue ones in red; next few on Home).
-      billing.js         Billing (your price list, and each event's charge, paid or not).
-      money.js           Money Tracker (who chipped in, what was spent, what's left).
+      billing.js         Gig payments and price list (no tab: shown on the Money page).
+      money.js           Money page (gig payments, band fund, price list) and the band fund itself.
+      docs.js            Docs (upload contracts and other files, download them to attach to an email).
       admin.js           The Admin page (people, activity log, copy from this Mac).
       _template.js       A ready-to-copy example for your next section.
     assets/              Logo files.
@@ -104,13 +105,19 @@ Reminders live on the **Reminders** page. They pop up only while the dashboard i
 nothing can pop up, but overdue reminders show in red on Home, on Reminders and on the
 Calendar the next time you open it.
 
-## Events and billing
+## Events and money
 
 - Add each gig on the **Events** page. It shows on the **Calendar** by itself.
-- The price you type on an event is that event's charge on the **Billing** page,
-  where you mark it paid. Billing adds up what's still owed, what's coming up and what's paid.
-- Billing also has your **price list**, for what you charge for each kind of job.
-- Each page has its own checkbox on the Admin page, so you choose who sees Billing.
+- The price you type on an event is that event's charge under **Money → Gig payments**,
+  where you mark it paid. The top of Money shows what's owed, what's coming in and the band fund.
+- **Money → Price list** is what you charge for each kind of job.
+- On the Admin page, "Gig payments and prices" and "Band fund" are separate checkboxes,
+  so you choose who sees what clients owe.
+
+## Docs
+
+Files go into a private storage space in Supabase (up to 25 MB each). Only people ticked
+for Docs can download them, and only Editors can upload or delete.
 
 ## Adding a new section later
 

@@ -567,3 +567,37 @@ input.small { flex: 0 1 130px; padding: 4px 11px; border-radius: 999px; font-siz
 .cal-row .open-link { white-space: nowrap; }
 @media (max-width: 640px) { .event-form { grid-template-columns: minmax(0, 1fr); } }
 .cal-dot.reminder-dot { background: var(--accent); }
+
+/* ---------- 1.9: calendar plan panel, money parts, home editor, docs ---------- */
+.cal-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.cal-chip.step { background: #fdf0d5; color: #7a4d00; box-shadow: inset 2px 0 0 #d08a00; }
+.cal-chip.step.late { background: var(--danger-soft); color: var(--danger); box-shadow: inset 2px 0 0 var(--danger); }
+.cal-row .check { margin: 0 2px; }
+.plan-count { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+.plan-count strong { font-size: 22px; font-weight: 800; }
+.plan-pct { margin-left: auto; font-weight: 650; }
+.plan-stage { margin: 14px 0 2px; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.plan-check { margin-top: 4px; }
+.plan-check li.is-done .w-title { text-decoration: line-through; color: var(--faint); }
+.plan-add input[type="date"] { width: 150px; }
+
+.part-switch { display: flex; justify-content: flex-start; }
+.segmented.big button { padding: 8px 16px; font-size: 14px; }
+.part-help { margin: 0 0 -4px; }
+
+.layout-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.layout-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--surface); cursor: grab; }
+.layout-row.off { background: #f6f7f9; }
+.layout-row.off .w-title { color: var(--faint); }
+.layout-row.dragging { opacity: .5; border-style: dashed; border-color: var(--accent); }
+.drag-handle { color: var(--faint); font-weight: 800; letter-spacing: -2px; user-select: none; }
+.layout-icon .icon { width: 18px; height: 18px; color: var(--accent); }
+.layout-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.layout-actions .spacer { flex: 1; }
+
+.doc-upload input[type="file"] { max-width: 260px; }
+.doc-row { align-items: flex-start; }
+.doc-icon { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 64px; flex: none; color: var(--accent); font-size: 11px; font-weight: 700; }
+.doc-icon .icon { width: 24px; height: 24px; }
+.row-actions.doc-actions { display: flex; align-items: center; gap: 6px; opacity: 1; }
+.doc-search { width: 200px; }

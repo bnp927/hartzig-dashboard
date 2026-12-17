@@ -99,6 +99,7 @@ window.Heartzig = (function () {
     bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>',
     receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   };
   function icon(name) {
     const body = icons[name] || icons.star;
@@ -126,6 +127,12 @@ window.Heartzig = (function () {
     if (!me) return false;
     return isAdmin() || (me.role === 'editor' && (me.sections || []).includes(id));
   }
+  // Some sections live inside another page instead of having their own
+  // tab (they say partOf: 'money', for example). A page shows in the
+  // menu if you may see it, or any of the parts that live inside it.
+  function partsOf(id) { return allDefs.filter(d => d.partOf === id); }
+  function canSeePage(id) { return canView(id) || partsOf(id).some(d => canView(d.id)); }
+  function canChangePage(id) { return canEdit(id) || partsOf(id).some(d => canEdit(d.id)); }
 
   function dataFor(def) {
     const fresh = typeof def.defaultData === 'function' ? def.defaultData() : {};
@@ -153,6 +160,7 @@ window.Heartzig = (function () {
       allSections: () => sections.slice(),
       contextFor,
       canEdit: canEdit(def.id),
+      canView: canView(def.id),
     };
   }
 
@@ -268,11 +276,18 @@ window.Heartzig = (function () {
 
   function currentId() {
     const id = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
-    return sections.some(s => s.id === id) ? id : (sections[0] && sections[0].id);
+    const def = sections.find(s => s.id === id);
+    // A part with no page of its own (like Billing) opens the page it lives in.
+    if (def && def.noPage && def.partOf && sections.some(s => s.id === def.partOf)) return def.partOf;
+    if (def && !def.noPage) return id;
+    const first = sections.find(s => !s.hidden);
+    return first && first.id;
   }
 
-  function renderNav(active) {
-    document.getElementById('nav').innerHTML = sections.map(s =>
+  function renderNav(activeId) {
+    const activeDef = sections.find(s => s.id === activeId);
+    const active = (activeDef && activeDef.navAs) || activeId;
+    document.getElementById('nav').innerHTML = sections.filter(s => !s.hidden).map(s =>
       '<a href="#/' + util.esc(s.id) + '" class="nav-link' + (s.id === active ? ' active' : '') + '">' +
         icon(s.icon) + '<span>' + util.esc(s.title) + '</span></a>'
     ).join('');
@@ -282,7 +297,7 @@ window.Heartzig = (function () {
   // For people who can look but not change a section: forms and edit
   // buttons are hidden, and any click that would change something is
   // stopped here. (Supabase refuses such changes anyway.)
-  const SAFE_ACTIONS = new Set(['month', 'today', 'day', 'unpick', 'filter', 'alerts']);
+  const SAFE_ACTIONS = new Set(['month', 'today', 'day', 'unpick', 'filter', 'alerts', 'plan-filter', 'plan-more', 'part', 'search', 'download']);
   let lastNudge = 0;
   function nudge() {
     if (Date.now() - lastNudge < 2500) return;
@@ -295,11 +310,14 @@ window.Heartzig = (function () {
       if (!view.classList.contains('view-only')) return;
       const t = e.target;
       const act = t.closest('[data-action]');
+      // Your own settings (like how your Home is laid out) are always yours to change.
+      if (t.closest('[data-own]')) return;
       if (act && !SAFE_ACTIONS.has(act.dataset.action)) return stop(e);
       if (t.closest('[data-home], form, input, textarea, select')) return stop(e);
     }, true);
     ['submit', 'change', 'input', 'keydown'].forEach(type => view.addEventListener(type, e => {
       if (!view.classList.contains('view-only')) return;
+      if (e.target.closest('[data-own]')) return;
       if (e.target.closest('input, textarea, select, form')) stop(e);
     }, true));
   }
@@ -328,7 +346,7 @@ window.Heartzig = (function () {
     }
     document.getElementById('page-title').textContent = def.pageTitle || def.title;
     document.title = 'Heartzig Band · ' + def.title;
-    const viewOnly = def.id !== 'admin' && !canEdit(def.id);
+    const viewOnly = def.id !== 'admin' && !canChangePage(def.id);
     view.className = 'view' + (viewOnly ? ' view-only' : '');
     const scrollY = window.scrollY;
     // Clear the last section's click handlers so sections never step on each other.
@@ -542,7 +560,7 @@ window.Heartzig = (function () {
         return;
       }
       leaveGate();
-      sections.splice(0, sections.length, ...allDefs.filter(d => d.id !== 'admin' && canView(d.id)));
+      sections.splice(0, sections.length, ...allDefs.filter(d => d.id !== 'admin' && canSeePage(d.id)));
       const adminDef = allDefs.find(d => d.id === 'admin');
       if (isAdmin() && adminDef) sections.push(adminDef);
       await load();
@@ -583,7 +601,15 @@ window.Heartzig = (function () {
     isLocal: () => isLocal,
     callAdmin,
     // Every section that can be shared (the checkboxes on the Admin page).
-    sectionChoices: () => allDefs.filter(d => d.id !== 'admin').map(d => ({ id: d.id, title: d.title })),
+    // adminTitle says where a part lives, like "Gig payments and prices (on Money)".
+    // private ones (money owed, documents) start unticked for new people.
+    sectionChoices: () => allDefs.filter(d => d.id !== 'admin').map(d => ({ id: d.id, title: d.adminTitle || d.title, private: !!d.private })),
+    // Save how this person likes their Home laid out (only their own).
+    async saveHomeLayout(layout) {
+      const { error } = await db.rpc('save_home_layout', { p_layout: layout });
+      if (error) throw error;
+      if (me) me.home_layout = layout;
+    },
     sectionTitle: titleOf,
     // Copy the entries saved on this Mac (data/heartzig-data.json) online.
     async macSections() {
