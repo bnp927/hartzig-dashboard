@@ -1,4 +1,4 @@
 {
-  "version": "1.6.1",
-  "notes": "Thicker lines so things stand apart, and a calmer Home with five widgets."
+  "version": "1.7.0",
+  "notes": "Sign-in, an Admin page to add people as Editor or Viewer and pick what they see, and an activity log. Your entries now live online."
 }

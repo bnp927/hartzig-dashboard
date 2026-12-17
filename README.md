@@ -1,7 +1,24 @@
 # Heartzig Band Dashboard
 
-Your band's home base: a dashboard, a launch plan, and a money tracker.
-It runs on your own Mac and opens in Safari. Nothing goes on the internet.
+Your band's home base: a dashboard, a launch plan, a calendar and a money tracker.
+
+It's online at **https://heartzig.vercel.app**, where you and the people you add sign in.
+It also still runs on your own Mac (below). Both show the same entries, because the
+entries are kept online in one place.
+
+## Signing in and adding people
+
+- Everyone signs in with a **profile name** and **password**. No email is needed.
+- You are the admin. The **Admin** page in the menu is only for you. There you can:
+  - **Add a person:** type their profile name and a password (or press "Make one for me"),
+    pick **Editor** (can add and change things) or **Viewer** (can only look),
+    and tick which sections they see. Then send them the name and password.
+  - **Change** what someone sees, **set a new password** if they forget theirs,
+    or **remove** them.
+  - See the **Activity** log: who signed in, and what each person added, changed or deleted.
+- The rules about who sees what are kept on the online database, not just in the page,
+  so a Viewer really can't change anything.
+- Anyone can change their own password from the bottom of the menu.
 
 ## Start it
 
@@ -29,12 +46,15 @@ Click on the Terminal window and press **Control + C**. Closing Terminal also st
 
 ## Where your data lives
 
-Everything you type is saved in `data/heartzig-data.json` inside this folder.
-A backup copy is kept each day in `data/backups/`.
-To move the app to another computer, copy the whole folder, data included.
+Your entries are saved online in the app's own database (on Supabase, free plan), so the
+website and the Mac version show the same things. The Mac needs internet to sign in and save.
 
-The app only saves while the Terminal window is running. If you open the page without it,
-a yellow note appears at the top, and changes stay only in that browser.
+Entries you typed before the online version are still in `data/` on your Mac and are never
+deleted. To put them online, sign in on the Mac version, open **Admin**, then
+**Copy from this Mac**.
+
+The free database goes to sleep after about a week with nobody using it. Nothing is deleted.
+It can be woken up again from the Supabase website.
 
 ## Getting updates
 
@@ -53,11 +73,15 @@ heartzig-dashboard/
   server.py              The little server. Shows the app, saves your data, runs updates.
   version.json           Which version this is.
   update.json            Where updates come from (the GitHub page).
-  data/                  Your saved data and daily backups.
+  data/                  Your older entries from before the online version (Mac only).
+  supabase/              The online database's helper for adding and removing people.
+  vercel.json            Tells the website host which folder to show.
   public/                Everything you see in Safari:
     index.html           The page frame (menu on the left, page on the right).
     css/style.css        Colors and fonts. Change --accent or --bg here to restyle everything.
-    js/core.js           The engine. Loads sections, builds the menu, saves data.
+    js/core.js           The engine. Sign-in, loads sections, builds the menu, saves data online.
+    js/config.js         The online database's address (public by design, not a secret).
+    vendor/supabase.js   The free helper code that talks to the online database.
     js/sections-list.js  THE LIST of sections. One name per section.
     js/updater.js        The Update button.
     sections/            One file per section:
@@ -65,6 +89,7 @@ heartzig-dashboard/
       tasks.js           Launch Plan (steps, dates, who's on it, timeline, paste a timeline).
       calendar.js        Calendar (bookings and reminders).
       money.js           Money Tracker (who chipped in, what was spent, what's left).
+      admin.js           The Admin page (people, activity log, copy from this Mac).
       _template.js       A ready-to-copy example for your next section.
     assets/              Logo files.
 ```
@@ -84,6 +109,7 @@ Each section is one file, and the list says which ones to show. To add, say, a c
 2. In the copy, change `id: 'example'` to `id: 'contacts'` and the title to `'Contacts'`.
 3. Open `public/js/sections-list.js` and add `'contacts',` to the list.
 4. Refresh Safari. "Contacts" shows in the menu, with its own saved data.
+   It also shows up as a checkbox on the Admin page, so you can choose who sees it.
 
 If a section gives the Home page a tile (`homeCards`) or a box (`homePanel`),
 Home shows it automatically.
