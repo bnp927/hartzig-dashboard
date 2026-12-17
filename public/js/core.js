@@ -5,7 +5,10 @@
 //    - loads every section listed in sections-list.js
 //    - builds the menu on the left
 //    - shows the right section when you click the menu
-//    - saves everyone's data to the server (data/heartzig-data.json)
+//    - signs people in, and shows each person only the sections the
+//      admin gave them
+//    - saves everyone's data online (Supabase), so the Mac app and the
+//      website share the same entries
 //
 //  Each section file calls Heartzig.addSection({...}). See
 //  sections/_template.js for a fully explained example.
@@ -14,10 +17,15 @@
 window.Heartzig = (function () {
   'use strict';
 
-  const STORAGE_KEY = 'heartzig-dashboard-data';
-  const sections = [];
+  const cfg = window.HeartzigConfig || {};
+  const allDefs = [];        // every section file that loaded
+  const sections = [];       // the sections this person may see
   let store = { version: 1, sections: {} };
-  let serverMode = true;
+  const versions = {};       // which saved version of each section we have
+  const savedJson = {};      // what each section looked like when last saved
+  let db = null;             // the connection to Supabase
+  let me = null;             // the signed-in person's profile
+  let isLocal = false;       // true when running from server.py on the Mac
   let saveTimer = null;
   let saving = false;
   let pending = false;
@@ -81,6 +89,7 @@ window.Heartzig = (function () {
     contacts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
     video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
   };
   function icon(name) {
@@ -94,14 +103,29 @@ window.Heartzig = (function () {
       showNotice('A section file is missing its id, title or render. Check sections/_template.js for the right shape.', 'error');
       return;
     }
-    if (sections.some(s => s.id === def.id)) return;
-    sections.push(def);
+    if (allDefs.some(s => s.id === def.id)) return;
+    allDefs.push(def);
+  }
+
+  // ------------------------------------------------------------ who may do what
+  function isAdmin() { return !!me && me.role === 'admin'; }
+  function canView(id) {
+    if (!me) return false;
+    if (id === 'admin') return isAdmin();
+    return isAdmin() || (me.sections || []).includes(id);
+  }
+  function canEdit(id) {
+    if (!me) return false;
+    return isAdmin() || (me.role === 'editor' && (me.sections || []).includes(id));
   }
 
   function dataFor(def) {
     const fresh = typeof def.defaultData === 'function' ? def.defaultData() : {};
     let data = store.sections[def.id];
-    if (!data || typeof data !== 'object' || Array.isArray(data)) data = store.sections[def.id] = fresh;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      data = store.sections[def.id] = fresh;
+      if (!(def.id in savedJson)) savedJson[def.id] = JSON.stringify(fresh);
+    }
     // If older saved data is missing something newer versions expect, fill it in.
     Object.keys(fresh).forEach(k => {
       if (data[k] === undefined || (Array.isArray(fresh[k]) && !Array.isArray(data[k]))) data[k] = fresh[k];
@@ -120,6 +144,7 @@ window.Heartzig = (function () {
       go(id) { location.hash = '#/' + id; },
       allSections: () => sections.slice(),
       contextFor,
+      canEdit: canEdit(def.id),
     };
   }
 
@@ -132,51 +157,92 @@ window.Heartzig = (function () {
   }
 
   function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* browser copy is just a spare */ }
-    if (!serverMode) { setStatus('Saved in this browser only', 'warn'); return; }
+    if (!me) return;
+    if (!sections.some(s => canEdit(s.id))) { setStatus('View only', 'warn'); return; }
     pending = true;
     setStatus('Saving…');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 350);
   }
 
+  function titleOf(id) {
+    const def = allDefs.find(s => s.id === id);
+    return def ? def.title : id;
+  }
+
+  // Send every section that changed since the last save. Supabase checks,
+  // on its side, that this person is allowed to change it.
   async function flush() {
     if (saving) { saveTimer = setTimeout(flush, 200); return; }
     saving = true;
     pending = false;
+    const clashed = [];
     try {
-      const res = await fetch('/api/data', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(store),
-      });
-      if (!res.ok) throw new Error('Server said ' + res.status);
+      for (const id of Object.keys(store.sections)) {
+        if (!canEdit(id)) continue;
+        const json = JSON.stringify(store.sections[id]);
+        if (json === savedJson[id]) continue;
+        const { data: res, error } = await db.rpc('save_section', {
+          p_section: id, p_data: store.sections[id], p_version: versions[id] == null ? null : versions[id],
+        });
+        if (error) throw error;
+        if (res && res.ok) {
+          versions[id] = res.version;
+          savedJson[id] = json;
+        } else if (res && res.conflict) {
+          // Someone else saved this section first. Take their version.
+          store.sections[id] = res.data;
+          versions[id] = res.version;
+          savedJson[id] = JSON.stringify(res.data);
+          clashed.push(titleOf(id));
+        }
+      }
+      if (clashed.length) {
+        showNotice('Someone else changed <strong>' + util.esc(clashed.join(', ')) + '</strong> at the same time, so you\'re now seeing the newest version. If your last change is missing, please do it again.', 'warn');
+        render();
+      }
       if (!pending) setStatus('All changes saved', 'ok');
     } catch (e) {
+      console.error(e);
       pending = true;
-      setStatus('Not saved. Is the server still running?', 'error');
+      setStatus('Not saved yet. Trying again…', 'error');
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flush, 5000);
     } finally {
       saving = false;
     }
   }
 
+  // Get every section this person may see from Supabase.
   async function load() {
-    try {
-      const res = await fetch('/api/data', { cache: 'no-store' });
-      if (!res.ok) throw new Error('Server said ' + res.status);
-      const data = await res.json();
-      if (data && typeof data.sections === 'object' && data.sections) store = data;
-      serverMode = true;
-      setStatus('All changes saved', 'ok');
-    } catch (e) {
-      serverMode = false;
-      try {
-        const spare = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-        if (spare && spare.sections) store = spare;
-      } catch (err) { /* ignore */ }
-      showNotice('The dashboard server isn\'t running, so changes are only kept in this browser. In Terminal, run <code>python3 server.py</code> and open the address it shows.', 'warn');
-      setStatus('Saved in this browser only', 'warn');
-    }
+    const { data, error } = await db.from('section_data').select('section, data, version');
+    if (error) throw error;
+    store = { version: 1, sections: {} };
+    (data || []).forEach(row => {
+      store.sections[row.section] = row.data;
+      versions[row.section] = row.version;
+      savedJson[row.section] = JSON.stringify(row.data);
+    });
+    setStatus(sections.some(s => canEdit(s.id)) ? 'All changes saved' : 'View only', sections.some(s => canEdit(s.id)) ? 'ok' : 'warn');
+  }
+
+  // When you come back to the tab, pick up changes other people made.
+  async function catchUp() {
+    if (!me || pending || saving) return;
+    const active = document.activeElement;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+    const { data, error } = await db.from('section_data').select('section, version');
+    if (error || !data) return;
+    const changed = data.filter(r => versions[r.section] !== r.version).map(r => r.section);
+    if (!changed.length) return;
+    const { data: rows } = await db.from('section_data').select('section, data, version').in('section', changed);
+    if (pending || saving) return;
+    (rows || []).forEach(row => {
+      store.sections[row.section] = row.data;
+      versions[row.section] = row.version;
+      savedJson[row.section] = JSON.stringify(row.data);
+    });
+    render();
   }
 
   window.addEventListener('beforeunload', e => {
@@ -204,6 +270,42 @@ window.Heartzig = (function () {
     ).join('');
   }
 
+  // ------------------------------------------------------------ view only
+  // For people who can look but not change a section: forms and edit
+  // buttons are hidden, and any click that would change something is
+  // stopped here. (Supabase refuses such changes anyway.)
+  const SAFE_ACTIONS = new Set(['month', 'today', 'day', 'unpick', 'filter', 'alerts']);
+  let lastNudge = 0;
+  function nudge() {
+    if (Date.now() - lastNudge < 2500) return;
+    lastNudge = Date.now();
+    toast('You can look at this section, but not change it.');
+  }
+  function guardViewOnly(view) {
+    const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); nudge(); };
+    view.addEventListener('click', e => {
+      if (!view.classList.contains('view-only')) return;
+      const t = e.target;
+      const act = t.closest('[data-action]');
+      if (act && !SAFE_ACTIONS.has(act.dataset.action)) return stop(e);
+      if (t.closest('[data-home], form, input, textarea, select')) return stop(e);
+    }, true);
+    ['submit', 'change', 'input', 'keydown'].forEach(type => view.addEventListener(type, e => {
+      if (!view.classList.contains('view-only')) return;
+      if (e.target.closest('input, textarea, select, form')) stop(e);
+    }, true));
+  }
+
+  function toast(text) {
+    let box = document.getElementById('toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'toasts'; document.body.appendChild(box); }
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = '<span>' + util.esc(text) + '</span>';
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 3500);
+  }
+
   function render() {
     const id = currentId();
     const def = sections.find(s => s.id === id);
@@ -211,9 +313,15 @@ window.Heartzig = (function () {
     const view = document.getElementById('view');
     const actions = document.getElementById('page-actions');
     actions.innerHTML = '';
-    if (!def) { view.innerHTML = '<p class="muted">No sections are listed in js/sections-list.js yet.</p>'; return; }
+    if (!def) {
+      view.className = 'view';
+      view.innerHTML = '<div class="card empty"><p><strong>Nothing has been shared with you yet.</strong></p><p class="muted">Ask the admin to tick the sections you should see.</p></div>';
+      return;
+    }
     document.getElementById('page-title').textContent = def.pageTitle || def.title;
     document.title = 'Heartzig Band · ' + def.title;
+    const viewOnly = def.id !== 'admin' && !canEdit(def.id);
+    view.className = 'view' + (viewOnly ? ' view-only' : '');
     const scrollY = window.scrollY;
     // Clear the last section's click handlers so sections never step on each other.
     view.onclick = view.onsubmit = view.onchange = view.oninput = view.onkeydown = view.onfocusout = null;
@@ -224,6 +332,7 @@ window.Heartzig = (function () {
       view.innerHTML = '<div class="card error-card"><h3>Something went wrong in the "' + util.esc(def.title) +
         '" section</h3><p class="muted">' + util.esc(err.message) + '</p><p class="muted">Your saved data is safe. Check the file sections/' + util.esc(def.id) + '.js.</p></div>';
     }
+    if (viewOnly) actions.insertAdjacentHTML('afterbegin', '<span class="chip outline">View only</span>');
     window.scrollTo(0, scrollY);
   }
 
@@ -237,32 +346,264 @@ window.Heartzig = (function () {
     });
   }
 
+  // ------------------------------------------------------------ signing in
+  // Profile names are turned into a hidden address like "sam.k@heartzig.local",
+  // because Supabase signs people in by address. No email is ever sent.
+  function loginFor(name) {
+    return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+  }
+
+  async function callAdmin(action, payload) {
+    const { data: { session } } = await db.auth.getSession();
+    const headers = { 'Content-Type': 'application/json', apikey: cfg.supabaseKey };
+    if (session) headers.Authorization = 'Bearer ' + session.access_token;
+    let res;
+    try {
+      res = await fetch(cfg.supabaseUrl + '/functions/v1/admin-users', {
+        method: 'POST', headers, body: JSON.stringify(Object.assign({ action }, payload || {})),
+      });
+    } catch (e) {
+      throw new Error('Couldn\'t reach the server. Check your internet and try again.');
+    }
+    let out = {};
+    try { out = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok || out.error) throw new Error(out.error || ('Something went wrong (' + res.status + ').'));
+    return out;
+  }
+
+  function gate(html) {
+    document.body.classList.add('signed-out');
+    let el = document.getElementById('gate');
+    if (!el) { el = document.createElement('div'); el.id = 'gate'; el.className = 'gate'; document.body.appendChild(el); }
+    el.innerHTML = '<div class="gate-card card"><div class="gate-brand"><img src="assets/logo-mark.png" alt=""><span class="brand-name">Heartzig<small>Band</small></span></div>' + html + '</div>';
+    return el;
+  }
+
+  function showSignIn(setupNeeded) {
+    return new Promise(resolve => {
+      const drawSignIn = () => {
+        const el = gate(`
+          <h2>Sign in</h2>
+          <form class="gate-form" data-gate="signin">
+            <label>Profile name<input name="name" autocomplete="username" required></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+            <p class="form-error" hidden></p>
+            <button class="btn primary">Sign in</button>
+          </form>
+          ${setupNeeded ? '<button class="link-btn gate-switch" data-gate="to-setup">First time? Set up the admin account</button>' : ''}`);
+        el.querySelector('[data-gate="signin"]').onsubmit = async e => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          const err = e.target.querySelector('.form-error');
+          const btn = e.target.querySelector('button');
+          btn.disabled = true; err.hidden = true;
+          const { error } = await db.auth.signInWithPassword({
+            email: loginFor(f.get('name')) + '@' + cfg.loginDomain, password: String(f.get('password') || ''),
+          });
+          btn.disabled = false;
+          if (error) {
+            err.textContent = /fetch|network/i.test(error.message) ? 'Couldn\'t reach the server. Check your internet.' : 'That profile name and password don\'t match.';
+            err.hidden = false;
+            return;
+          }
+          resolve();
+        };
+        const sw = el.querySelector('[data-gate="to-setup"]');
+        if (sw) sw.onclick = drawSetup;
+      };
+      const drawSetup = () => {
+        const el = gate(`
+          <h2>Set up the admin account</h2>
+          <p class="muted small-text">This is done once. You'll be the admin who adds everyone else.</p>
+          <form class="gate-form" data-gate="setup">
+            <label>Setup code<input name="code" required autocomplete="off"></label>
+            <label>Your profile name<input name="name" required autocomplete="username"></label>
+            <label>Choose a password<input name="password" type="password" minlength="6" required autocomplete="new-password"></label>
+            <label>Type it again<input name="again" type="password" minlength="6" required autocomplete="new-password"></label>
+            <p class="form-error" hidden></p>
+            <button class="btn primary">Create admin account</button>
+          </form>
+          <button class="link-btn gate-switch" data-gate="to-signin">Back to sign in</button>`);
+        el.querySelector('[data-gate="setup"]').onsubmit = async e => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          const err = e.target.querySelector('.form-error');
+          const btn = e.target.querySelector('button');
+          err.hidden = true;
+          if (f.get('password') !== f.get('again')) { err.textContent = 'The two passwords don\'t match.'; err.hidden = false; return; }
+          btn.disabled = true;
+          try {
+            await callAdmin('setup', { code: f.get('code'), name: f.get('name'), password: f.get('password') });
+            const { error } = await db.auth.signInWithPassword({
+              email: loginFor(f.get('name')) + '@' + cfg.loginDomain, password: String(f.get('password')),
+            });
+            if (error) throw error;
+            resolve();
+          } catch (ex) {
+            err.textContent = ex.message; err.hidden = false; btn.disabled = false;
+          }
+        };
+        el.querySelector('[data-gate="to-signin"]').onclick = drawSignIn;
+      };
+      drawSignIn();
+    });
+  }
+
+  function leaveGate() {
+    document.body.classList.remove('signed-out');
+    const el = document.getElementById('gate');
+    if (el) el.remove();
+  }
+
+  async function loadMe() {
+    const { data: { user } } = await db.auth.getUser();
+    if (!user) return null;
+    const { data } = await db.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    return data;
+  }
+
+  // ------------------------------------------------------------ account box
+  function drawAccount() {
+    const box = document.getElementById('account');
+    if (!box || !me) return;
+    const role = me.role === 'admin' ? 'Admin' : me.role === 'viewer' ? 'Viewer' : 'Editor';
+    box.innerHTML = `
+      <span class="account-name">${util.esc(me.display_name)} <span class="chip">${role}</span></span>
+      <span class="account-links">
+        <button class="link-btn" data-account="password">Change password</button>
+        <button class="link-btn" data-account="signout">Sign out</button>
+      </span>
+      <form class="account-pass" data-account="pass-form" hidden>
+        <input name="password" type="password" minlength="6" placeholder="New password" autocomplete="new-password" required>
+        <input name="again" type="password" minlength="6" placeholder="Type it again" autocomplete="new-password" required>
+        <span class="account-msg"></span>
+        <span><button class="btn primary small-btn">Save</button> <button type="button" class="link-btn" data-account="cancel">Cancel</button></span>
+      </form>`;
+    const form = box.querySelector('form');
+    const msg = box.querySelector('.account-msg');
+    box.onclick = async e => {
+      const a = e.target.dataset.account;
+      if (a === 'signout') { await saveNow(); await db.auth.signOut(); location.reload(); }
+      if (a === 'password') { form.hidden = false; form.password.focus(); }
+      if (a === 'cancel') { form.hidden = true; form.reset(); msg.textContent = ''; }
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (form.password.value !== form.again.value) { msg.textContent = 'The two don\'t match.'; return; }
+      const { error } = await db.auth.updateUser({ password: form.password.value });
+      msg.textContent = error ? 'Couldn\'t change it: ' + error.message : 'Password changed.';
+      if (!error) { form.reset(); setTimeout(() => { form.hidden = true; msg.textContent = ''; }, 2000); }
+    };
+  }
+
+  // ------------------------------------------------------------ start
   async function start() {
+    if (!window.supabase || !cfg.supabaseUrl) {
+      showNotice('The app couldn\'t load its online parts. Try reloading the page.', 'error');
+      return;
+    }
+    db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+
+    // Is this the Mac app (server.py)? Then the Update button and the Mac copy tools work.
+    try {
+      const r = await fetch('/api/version', { cache: 'no-store' });
+      isLocal = r.ok && /json/.test(r.headers.get('content-type') || '');
+    } catch (e) { isLocal = false; }
+
     const list = Heartzig.sectionFiles || [];
     for (const name of list) {
       const ok = await loadScript('sections/' + name + '.js');
       if (!ok) showNotice('Couldn\'t find <code>sections/' + util.esc(name) + '.js</code>. Check the spelling in js/sections-list.js.', 'error');
     }
-    await load();
+    await loadScript('sections/admin.js');
+
+    // Sign in, then find out who this is.
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      if (session) me = await loadMe();
+      if (!me) {
+        if (session) await db.auth.signOut();
+        let setupNeeded = false;
+        try { const { data } = await db.rpc('setup_needed'); setupNeeded = !!data; } catch (e) { /* offline */ }
+        await showSignIn(setupNeeded);
+        me = await loadMe();
+      }
+      if (!me) {
+        gate('<h2>Your account isn\'t ready</h2><p class="muted">Ask the admin to set it up, then sign in again.</p><button class="btn ghost" onclick="Heartzig.signOut()">Sign out</button>');
+        return;
+      }
+      leaveGate();
+      sections.splice(0, sections.length, ...allDefs.filter(d => d.id !== 'admin' && canView(d.id)));
+      const adminDef = allDefs.find(d => d.id === 'admin');
+      if (isAdmin() && adminDef) sections.push(adminDef);
+      await load();
+    } catch (e) {
+      console.error(e);
+      gate('<h2>Couldn\'t reach the server</h2><p class="muted">Check your internet, then reload the page.</p><button class="btn primary" onclick="location.reload()">Reload</button>');
+      return;
+    }
+
+    db.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') location.reload(); });
+    guardViewOnly(document.getElementById('view'));
+    drawAccount();
     window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+    window.addEventListener('focus', () => { catchUp().catch(() => {}); });
     render();
     // Let sections start anything that runs in the background (like reminder alerts).
     sections.forEach(def => {
       if (typeof def.onStart !== 'function') return;
       try { def.onStart(contextFor(def)); } catch (e) { console.error(e); }
     });
-    if (serverMode && Heartzig.updater) Heartzig.updater.init();
+    if (isLocal && Heartzig.updater) Heartzig.updater.init();
   }
 
-  // Save anything waiting right now (used before an update).
+  // Save anything waiting right now (used before an update or signing out).
   async function saveNow() {
     clearTimeout(saveTimer);
-    if (pending && serverMode) await flush();
+    if (pending) await flush();
     while (saving) await new Promise(r => setTimeout(r, 100));
   }
 
   // Redraw the page you're on (used when something changes in the background).
   function redraw() { render(); }
 
-  return { addSection, start, util, icon, saveNow, redraw, isServerMode: () => serverMode, sectionFiles: [] };
+  // Tools the Admin page uses.
+  const cloud = {
+    db: () => db,
+    me: () => me,
+    isLocal: () => isLocal,
+    callAdmin,
+    // Every section that can be shared (the checkboxes on the Admin page).
+    sectionChoices: () => allDefs.filter(d => d.id !== 'admin').map(d => ({ id: d.id, title: d.title })),
+    sectionTitle: titleOf,
+    // Copy the entries saved on this Mac (data/heartzig-data.json) online.
+    async macSections() {
+      const r = await fetch('/api/data', { cache: 'no-store' });
+      if (!r.ok) throw new Error('Couldn\'t read this Mac\'s saved entries.');
+      const local = await r.json();
+      const out = {};
+      Object.entries((local && local.sections) || {}).forEach(([id, data]) => {
+        if (!allDefs.some(d => d.id === id && d.id !== 'admin')) return;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+        const hasItems = Object.values(data).some(v => Array.isArray(v) && v.length);
+        if (hasItems) out[id] = data;
+      });
+      return out;
+    },
+    async copyOnline(id, data) {
+      const { data: res, error } = await db.rpc('save_section', {
+        p_section: id, p_data: data, p_version: versions[id] == null ? null : versions[id],
+        p_note: 'Copied ' + titleOf(id) + ' from the Mac app',
+      });
+      if (error) throw error;
+      if (!res.ok) throw new Error('Someone changed ' + titleOf(id) + ' just now. Reload and try again.');
+      versions[id] = res.version;
+      store.sections[id] = data;
+      savedJson[id] = JSON.stringify(data);
+    },
+  };
+
+  async function signOut() { if (db) await db.auth.signOut(); location.reload(); }
+
+  return { addSection, start, util, icon, saveNow, redraw, toast, signOut, cloud, isServerMode: () => isLocal, sectionFiles: [] };
 })();

@@ -17,6 +17,7 @@
       </a>
       <nav id="nav" class="nav" aria-label="Sections"></nav>
       <div class="sidebar-foot">
+        <div id="account" class="account"></div>
         <span id="save-status" class="save-status">Loading…</span>
         <div id="updater" class="updater" hidden></div>
       </div>
@@ -32,6 +33,9 @@
     </main>
   </div>
 
+  <!-- 0. Online parts: Supabase's own code, and where our data lives -->
+  <script src="vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
   <!-- 1. The engine of the app -->
   <script src="js/core.js"></script>
   <!-- The Update button -->

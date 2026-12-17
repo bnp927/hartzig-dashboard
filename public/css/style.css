@@ -489,3 +489,61 @@ input.small { flex: 0 1 130px; padding: 4px 11px; border-radius: 999px; font-siz
 .tl-month { margin: 14px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tl-month:first-child { margin-top: 0; }
 .tl-month.danger { color: var(--danger); }
+
+/* ---------- sign in ---------- */
+.signed-out .shell { display: none; }
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.gate-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; padding: 28px; }
+.gate-card h2 { font-size: 22px; }
+.gate-brand { display: flex; align-items: center; gap: 10px; }
+.gate-brand img { width: 40px; height: 40px; }
+.gate-form { display: flex; flex-direction: column; gap: 12px; }
+.gate-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.gate-form input { flex: none; width: 100%; }
+.gate-switch { margin: 0; align-self: flex-start; padding-left: 0; }
+
+/* ---------- account box (bottom of the menu) ---------- */
+.account { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.account-name { font-weight: 650; display: flex; align-items: center; gap: 6px; }
+.account-links { display: flex; gap: 10px; }
+.account-links .link-btn { margin: 0; padding: 0; font-size: 12px; }
+.account-pass { display: flex; flex-direction: column; gap: 6px; }
+.account-pass input { flex: none; width: 100%; padding: 6px 9px; font-size: 13px; }
+.account-msg { font-size: 12px; color: var(--muted); }
+.small-btn { padding: 5px 12px; font-size: 13px; }
+
+/* ---------- view only ---------- */
+.view-only form[data-form], .view-only .paste-box, .view-only .paste-link, .view-only .paste-done,
+.view-only .row-actions, .view-only .stage-actions, .view-only .select-bar,
+.view-only [data-action="select"], .view-only [data-action="details"],
+.view-only [data-action="edit"], .view-only [data-action="delete"],
+.view-only [data-action="up"], .view-only [data-action="down"] { display: none !important; }
+.view-only input[type="checkbox"], .view-only .check, .view-only [data-action="rename"] { pointer-events: none; cursor: default; }
+.view-only [data-home] { pointer-events: none; }
+
+/* ---------- admin ---------- */
+.admin-tabs { align-self: flex-start; }
+.admin-msg { margin: 0; padding: 12px 14px; border-radius: 10px; background: #e3f4ea; color: #0d4f29; border: 1.5px solid #b9e2c8; }
+.admin-msg[data-tone="error"] { background: var(--danger-soft); color: #8d1414; border-color: #f6c7c7; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.admin-add, .person-edit { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.field > input { flex: none; width: min(100%, 320px); }
+.field .inline-form { width: min(100%, 460px); }
+.ticks { display: flex; flex-wrap: wrap; gap: 8px; }
+.tick { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1.5px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; }
+.tick input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.people, .log { list-style: none; margin: 8px 0 0; padding: 0; }
+.person { display: flex; gap: 12px; align-items: flex-start; padding: 14px 4px; border-bottom: 1.5px solid var(--line); }
+.person:last-child, .log-row:last-child { border-bottom: 0; }
+.person-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.person-name { font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.person-actions { display: flex; gap: 2px; flex-wrap: wrap; }
+.person.editing { display: block; }
+.pass-form { margin-top: 8px; }
+.log-row { display: grid; grid-template-columns: 130px 110px minmax(0, 1fr); gap: 12px; padding: 10px 4px; border-bottom: 1.5px solid var(--line); font-size: 14px; align-items: baseline; }
+.log-when { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.log-who { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) {
+  .log-row { grid-template-columns: 1fr; gap: 2px; }
+}
