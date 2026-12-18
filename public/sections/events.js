@@ -2,14 +2,16 @@
 //  EVENTS  (every gig the band plays)
 //
 //  Saved data looks like:
-//    { events: [ { id, title, client, date, time, place, cents,
+//    { events: [ { id, title, client, phone, date, time, place, cents,
 //                  status, notes, created } ] }
 //  date is like "2027-01-15", time like "19:30" (or empty).
 //  cents is the price in cents ($1,200 is saved as 120000), or null.
 //  status is "Pencilled in" or "Confirmed".
 //
 //  Events show on the Calendar by themselves, and Billing uses each
-//  event's price as its charge.
+//  event's price as its charge. When an event is saved, its client
+//  (name and phone) is also saved on the Contacts page, and stays
+//  there after the event.
 // =====================================================================
 
 (function () {
@@ -35,6 +37,7 @@
     return {
       title: String(f.get('title') || '').trim(),
       client: String(f.get('client') || '').trim(),
+      phone: String(f.get('phone') || '').trim(),
       date: String(f.get('date') || ''),
       time: String(f.get('time') || ''),
       place: String(f.get('place') || '').trim(),
@@ -42,6 +45,16 @@
       cents: priceText ? util.parseMoney(priceText) : null,
       priceBad: !!priceText && util.parseMoney(priceText) === null,
     };
+  }
+
+  // Save the event's client on the Contacts page, if this person may
+  // change Contacts. (If not, the Contacts page picks them up the next
+  // time someone who may change it opens the dashboard.)
+  function rememberClient(ctx, name, phone) {
+    const def = ctx.allSections().find(s => s.id === 'contacts');
+    if (!def || !def.remember || !name) return;
+    const cctx = ctx.contextFor(def);
+    if (cctx.canEdit) def.remember(cctx, name, phone, { fromEvent: true });
   }
 
   function priceValue(cents) {
@@ -54,14 +67,15 @@
       <div class="card quick-add">
         <h3>Add an event</h3>
         <form class="event-form" data-form="add">
-          <input name="title" class="big span-2" placeholder="Event, e.g. Wedding at the hall" autocomplete="off" aria-label="Event name" required>
-          <label>Date<input name="date" type="date" value="${esc(date)}" required></label>
-          <label>Time<input name="time" type="time"></label>
-          <label>Place<input name="place" placeholder="Hall or address" autocomplete="off"></label>
-          <label>Client<input name="client" placeholder="Who booked you" autocomplete="off"></label>
-          <label>Price<input name="price" class="amount" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
-          <label class="span-2">Notes<input name="notes" placeholder="Anything to remember" autocomplete="off"></label>
-          <div class="quick-row span-2">
+          <label class="f-title">Event<input name="title" placeholder="e.g. Wedding at the hall" autocomplete="off" required></label>
+          <label class="f-date">Date<input name="date" type="date" value="${esc(date)}" required></label>
+          <label class="f-time">Time<input name="time" type="time"></label>
+          <label class="f-place">Place<input name="place" placeholder="Hall or address" autocomplete="off"></label>
+          <label class="f-client">Client<input name="client" placeholder="Who booked you" autocomplete="off"></label>
+          <label class="f-phone">Phone<input name="phone" type="tel" placeholder="Their number" autocomplete="off"></label>
+          <label class="f-price">Price<input name="price" class="amount" inputmode="decimal" placeholder="$0.00" autocomplete="off"></label>
+          <label class="f-notes">Notes<input name="notes" placeholder="Anything to remember" autocomplete="off"></label>
+          <div class="quick-row f-full">
             <span class="quick-label">Status</span>
             ${STATUSES.map(s => `<button type="button" class="pill${draft.status === s ? ' on' : ''}" data-action="status" data-value="${esc(s)}">${esc(s)}</button>`).join('')}
             <button class="btn primary push-right" type="submit">Add event</button>
@@ -76,15 +90,16 @@
     return `
       <li class="money-row editing">
         <form class="event-form" data-form="edit" data-id="${esc(ev.id)}">
-          <input name="title" class="span-2" value="${esc(ev.title)}" aria-label="Event name" required>
-          <label>Date<input name="date" type="date" value="${esc(ev.date || '')}" required></label>
-          <label>Time<input name="time" type="time" value="${esc(ev.time || '')}"></label>
-          <label>Place<input name="place" value="${esc(ev.place || '')}"></label>
-          <label>Client<input name="client" value="${esc(ev.client || '')}"></label>
-          <label>Price<input name="price" class="amount" inputmode="decimal" value="${esc(priceValue(ev.cents))}"></label>
-          <label>Status<select name="status">${STATUSES.map(s => `<option${ev.status === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
-          <label class="span-2">Notes<input name="notes" value="${esc(ev.notes || '')}"></label>
-          <div class="quick-row span-2">
+          <label class="f-title">Event<input name="title" value="${esc(ev.title)}" required></label>
+          <label class="f-date">Date<input name="date" type="date" value="${esc(ev.date || '')}" required></label>
+          <label class="f-time">Time<input name="time" type="time" value="${esc(ev.time || '')}"></label>
+          <label class="f-place">Place<input name="place" value="${esc(ev.place || '')}"></label>
+          <label class="f-client">Client<input name="client" value="${esc(ev.client || '')}"></label>
+          <label class="f-phone">Phone<input name="phone" type="tel" value="${esc(ev.phone || '')}"></label>
+          <label class="f-price">Price<input name="price" class="amount" inputmode="decimal" value="${esc(priceValue(ev.cents))}"></label>
+          <label class="f-status">Status<select name="status">${STATUSES.map(s => `<option${ev.status === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+          <label class="f-notes">Notes<input name="notes" value="${esc(ev.notes || '')}"></label>
+          <div class="quick-row f-full">
             <button class="btn primary" type="submit">Save</button>
             <button class="btn ghost" type="button" data-action="cancel">Cancel</button>
           </div>
@@ -111,6 +126,7 @@
             <span class="chip${confirmed ? '' : ' outline'}">${esc(ev.status || 'Pencilled in')}</span>
             ${ev.place ? `<span>${esc(ev.place)}</span>` : ''}
             ${ev.client ? `<span>Client: ${esc(ev.client)}</span>` : ''}
+            ${ev.phone ? `<a class="link" href="tel:${esc(ev.phone.replace(/[^0-9+]/g, ''))}">${esc(ev.phone)}</a>` : ''}
             ${ev.cents != null ? `<span class="strong">${esc(money(ev.cents))}</span>` : ''}
           </div>
           ${ev.notes ? `<div class="muted small-text">${esc(ev.notes)}</div>` : ''}
@@ -173,6 +189,7 @@
         if (!vals.title || !vals.date) return;
         if (vals.priceBad) return showError('The price should be a number, like 1200 or 1200.00.');
         delete vals.priceBad;
+        rememberClient(ctx, vals.client, vals.phone);
         if (form.dataset.form === 'add') {
           events.push(Object.assign({ id: uid(), status: draft.status, created: Date.now() }, vals));
           showing = vals.date >= now ? 'upcoming' : 'past';

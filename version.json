@@ -1,4 +1,4 @@
 {
-  "version": "1.9.0",
-  "notes": "Fewer tabs: Billing is now part of Money, and the launch plan lives on the Calendar with a tick-off checklist on the side. Home has an Edit widgets button. New Docs page for contracts and files."
+  "version": "1.10.0",
+  "notes": "Tidier Events form with a phone box. Reminders now live on the Calendar, and its side shows one Coming up list to tick off. New Contacts page keeps every client's number."
 }

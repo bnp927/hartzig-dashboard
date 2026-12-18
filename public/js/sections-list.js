@@ -18,8 +18,9 @@ Heartzig.sectionFiles = [
   'events',
   'calendar',
   'tasks',      // the launch plan: no tab, it lives on the Calendar
-  'reminders',
+  'reminders',  // no tab: reminders live on the Calendar
   'money',
   'billing',    // gig payments and prices: no tab, they live on Money
+  'contacts',
   'docs',
 ];

@@ -1,6 +1,6 @@
 # Heartzig Band Dashboard
 
-Your band's home base: Home, Events, Calendar (with the launch plan), Reminders, Money (gig payments, band fund, prices) and Docs.
+Your band's home base: Home, Events, Calendar (with reminders and the launch plan), Money (gig payments, band fund, prices), Contacts and Docs.
 
 It's online at **https://heartzig.vercel.app**, where you and the people you add sign in.
 It also still runs on your own Mac (below). Both show the same entries, because the
@@ -87,9 +87,10 @@ heartzig-dashboard/
     sections/            One file per section:
       home.js            The widget dashboard you land on. "Edit widgets" lets each person pick and order theirs.
       tasks.js           The launch plan (no tab: its checklist is on the Calendar, "Open full plan" opens this page).
-      calendar.js        Calendar (events, reminders and dated plan steps, plus the plan checklist on the side).
-      events.js          Events (each gig: date, time, place, client, price, status, notes).
-      reminders.js       Reminders (to-dos with a due date; overdue ones in red; next few on Home).
+      calendar.js        Calendar (events, reminders and dated plan steps, plus one Coming up list to tick things off).
+      events.js          Events (each gig: date, time, place, client, phone, price, status, notes).
+      reminders.js       Reminders (no tab: added and ticked on the Calendar; overdue ones in red; next few on Home).
+      contacts.js        Contacts (people who book the band; each event's client is saved here by itself).
       billing.js         Gig payments and price list (no tab: shown on the Money page).
       money.js           Money page (gig payments, band fund, price list) and the band fund itself.
       docs.js            Docs (upload contracts and other files, download them to attach to an email).
@@ -100,10 +101,17 @@ heartzig-dashboard/
 
 ## Reminders
 
-Reminders live on the **Reminders** page. They pop up only while the dashboard is open
-(at their time, or 9:00 AM on the day if they have no time). If the app is closed,
-nothing can pop up, but overdue reminders show in red on Home, on Reminders and on the
-Calendar the next time you open it.
+Reminders live on the **Calendar** page: add them in the Coming up box, tick them off there.
+They pop up only while the dashboard is open (at their time, or 9:00 AM on the day if they
+have no time). If the app is closed, nothing can pop up, but overdue reminders show in red
+on Home and on the Calendar the next time you open it.
+
+## Contacts
+
+When you save an event with a client, the client (and the phone number on the event) is
+saved on the **Contacts** page by itself, and stays there after the event. You can add,
+edit or delete people by hand too. Contacts has its own Admin checkbox, and new people
+don't get it unless you tick it.
 
 ## Events and money
 
@@ -121,12 +129,12 @@ for Docs can download them, and only Editors can upload or delete.
 
 ## Adding a new section later
 
-Each section is one file, and the list says which ones to show. To add, say, a contacts list:
+Each section is one file, and the list says which ones to show. To add, say, a set list page:
 
-1. Copy `public/sections/_template.js` and name the copy `contacts.js`.
-2. In the copy, change `id: 'example'` to `id: 'contacts'` and the title to `'Contacts'`.
-3. Open `public/js/sections-list.js` and add `'contacts',` to the list.
-4. Refresh Safari. "Contacts" shows in the menu, with its own saved data.
+1. Copy `public/sections/_template.js` and name the copy `setlists.js`.
+2. In the copy, change `id: 'example'` to `id: 'setlists'` and the title to `'Set lists'`.
+3. Open `public/js/sections-list.js` and add `'setlists',` to the list.
+4. Refresh Safari. "Set lists" shows in the menu, with its own saved data.
    It also shows up as a checkbox on the Admin page, so you can choose who sees it.
 
 If a section gives the Home page a tile (`homeCards`) or a box (`homePanel`),
